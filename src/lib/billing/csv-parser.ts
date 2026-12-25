@@ -154,13 +154,16 @@ interface ColumnMap {
 
 function detectColumns(headerRow: string[]): ColumnMap | null {
   const norm = headerRow.map((h) => h.toLowerCase().replace(/[^a-z0-9@]/g, ""));
-  const findExact = (candidates: string[]) => norm.findIndex((h) => candidates.includes(h));
   const findCol = (candidates: string[], exclude: string[] = []) => {
-    const exact = findExact(candidates);
-    if (exact !== -1) return exact;
-    return norm.findIndex(
-      (h) => candidates.some((c) => h.includes(c)) && !exclude.some((ex) => h.includes(ex)),
-    );
+    for (const c of candidates) {
+      const exact = norm.findIndex((h) => h === c);
+      if (exact !== -1) return exact;
+    }
+    for (const c of candidates) {
+      const partial = norm.findIndex((h) => h.includes(c) && !exclude.some((ex) => h.includes(ex)));
+      if (partial !== -1) return partial;
+    }
+    return -1;
   };
 
   const customerName = findCol(["customername", "clientname", "customer", "client", "name"], ["staff", "account"]);
@@ -174,9 +177,19 @@ function detectColumns(headerRow: string[]): ColumnMap | null {
   const numLeaves = findCol(["noofleaves", "numberofleaves", "leaves", "daysoff", "leavedays"]);
   const totalAmount = findCol(["totalamount", "total"], ["payabletobureau"]);
   const advanceByClient = findCol(["advancebyclient", "clientadvance", "advance"], ["preeti", "bureau"]);
-  const commission = findCol(["commision", "commission", "bureaucommission"]);
-  const payableAmount = findCol(["payableamount", "netpayable"], ["bureau"]);
-  const staffAmount = findCol(["staffamount", "stafffees", "staffshare", "staff"], ["staffname", "staffday", "staffnight"]);
+  const commission = findCol([
+    "totalamountpayabletobureau",
+    "payabletobureau",
+    "bureauamount",
+    "commision",
+    "commission",
+    "bureaucommission",
+  ]);
+  const payableAmount = findCol(["payableamount", "netpayable"], ["bureau", "staff"]);
+  const staffAmount = findCol(
+    ["totalamountpayabletostaff", "payabletostaff", "staffamount", "stafffees", "staffshare", "staff"],
+    ["staffname", "staffday", "staffnight"],
+  );
   const paymentMode = findCol(["modeofpayment", "paymentmode", "mode"]);
   const dutyType = findCol(["dutytype", "shifttype"]);
   const staffDay = findCol(["staffday", "daystaff"]);
