@@ -31,7 +31,10 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
     { href: "/admin/nurses", label: "Nurses", icon: "nurses" },
     { href: "/admin/customers", label: "Customers", icon: "customers" },
   ];
-  if (can(actor, "finance:read")) items.push({ href: "/admin/finance", label: "Finance", icon: "finance" });
+  if (can(actor, "finance:read")) {
+    items.push({ href: "/admin/finance", label: "Finance", icon: "finance" });
+    items.push({ href: "/admin/billing", label: "Bill Generator", icon: "bills" });
+  }
   if (can(actor, "settings:write")) items.push({ href: "/admin/settings", label: "Settings", icon: "settings" });
   if (can(actor, "users:manage")) items.push({ href: "/admin/users", label: "Team", icon: "users" });
   if (can(actor, "audit:read")) items.push({ href: "/admin/audit", label: "Audit log", icon: "audit" });
