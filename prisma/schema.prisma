@@ -353,6 +353,23 @@ model BusinessSettings {
   updatedAt             DateTime              @updatedAt
 }
 
+/// Saved payment QR codes & account details configured in Admin Settings
+/// and selectable from a dropdown in the Bill Generator.
+model PaymentQrAccount {
+  id            String   @id @default(uuid()) @db.Uuid
+  accountName   String   @unique
+  upiId         String?
+  accountHolder String?
+  accountNumber String?
+  bankAndBranch String?
+  ifsc          String?
+  micrCode      String?
+  qrImageData   String
+  isDefault     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
 /// Editable public content pages (legal pages, about). needsReview flags
 /// wording the business must review before publishing.
 model ContentPage {

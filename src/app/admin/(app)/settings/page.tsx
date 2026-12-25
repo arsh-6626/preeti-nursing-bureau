@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon } from "@phosphor-icons/react/ssr";
 import { requirePermissionPage } from "@/lib/auth/dal";
-import { getSettings, listAllAreas, listAllServices, listContentPages, listLivingAreas } from "@/lib/services/settings";
+import { getSettings, listAllAreas, listAllServices, listContentPages, listLivingAreas, listPaymentQrAccounts } from "@/lib/services/settings";
 import { SHIFT_LABELS, SHIFT_TYPES, toDbShift } from "@/lib/domain/shift";
 import { moneyString } from "@/lib/domain/money";
 import { PageHeader } from "@/components/admin/page-header";
@@ -10,14 +10,15 @@ import { Notice, Panel } from "@/components/ui/panel";
 import { Badge } from "@/components/ui/badge";
 import { LinkButton } from "@/components/ui/button";
 import { InlineAction } from "@/components/admin/inline-action";
-import { AreaForm, LivingAreaForm, BusinessSettingsForm, CommissionPolicyForm, ContentPageForm, PricingForm } from "@/components/admin/settings-forms";
-import { moveServiceAction, toggleAreaAction, toggleLivingAreaAction, toggleServiceAction } from "@/app/admin/actions/settings";
+import { AreaForm, LivingAreaForm, BusinessSettingsForm, CommissionPolicyForm, ContentPageForm, PaymentQrAccountForm, PricingForm } from "@/components/admin/settings-forms";
+import { deletePaymentQrAccountAction, moveServiceAction, setDefaultPaymentQrAccountAction, toggleAreaAction, toggleLivingAreaAction, toggleServiceAction } from "@/app/admin/actions/settings";
 
 export const metadata: Metadata = { title: "Settings" };
 
 const SECTIONS = [
   ["business", "Business"],
   ["commission", "Commission"],
+  ["payment-qr", "Payment QR"],
   ["services", "Services"],
   ["pricing", "Pricing"],
   ["areas", "Service areas"],
@@ -27,12 +28,13 @@ const SECTIONS = [
 
 export default async function SettingsPage() {
   const actor = await requirePermissionPage("settings:write");
-  const [s, services, areas, pages, livingAreas] = await Promise.all([
+  const [s, services, areas, pages, livingAreas, qrAccounts] = await Promise.all([
     getSettings(),
     listAllServices(actor),
     listAllAreas(actor),
     listContentPages(actor),
     listLivingAreas(actor, { includeInactive: true }),
+    listPaymentQrAccounts(actor).catch(() => []),
   ]);
   const missing = [!s.phone && "telephone", !s.whatsapp && "WhatsApp number", !s.businessHours && "business hours"].filter(Boolean);
   const cities = [...new Set(areas.map((a) => a.city))];
@@ -80,6 +82,44 @@ export default async function SettingsPage() {
               commissionRecognition: s.commissionRecognition,
             }}
           />
+        </Panel>
+
+        <Panel
+          id="payment-qr"
+          title="Payment QR accounts"
+          description="Save payment QR codes under account names so you can pick them from a dropdown when generating customer bills."
+          className="scroll-mt-6"
+        >
+          <PaymentQrAccountForm />
+          {qrAccounts.length === 0 ? (
+            <p className="mt-4 text-sm text-muted">No saved QR accounts yet. Add one above to use it in the Bill Generator.</p>
+          ) : (
+            <ul className="mt-6 divide-y divide-line">
+              {qrAccounts.map((qr) => (
+                <li key={qr.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div className="flex items-center gap-3">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={qr.qrImageData} alt={qr.accountName} className="size-12 rounded border border-line bg-white object-contain p-0.5" />
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-navy-900">{qr.accountName}</span>
+                        {qr.isDefault && <Badge tone="teal">Default</Badge>}
+                      </div>
+                      <p className="text-xs text-muted">
+                        {[qr.upiId && `UPI: ${qr.upiId}`, qr.bankAndBranch, qr.ifsc && `IFSC: ${qr.ifsc}`].filter(Boolean).join(" · ") || "Uses default bureau bank details"}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {!qr.isDefault && (
+                      <InlineAction action={setDefaultPaymentQrAccountAction} fields={{ id: qr.id }} label="Set default" variant="quiet" />
+                    )}
+                    <InlineAction action={deletePaymentQrAccountAction} fields={{ id: qr.id }} label="Delete" variant="quiet" />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </Panel>
 
         <Panel id="services" title="Services" description="Shown on the website in this order." className="scroll-mt-6" actions={<LinkButton href="/admin/settings/services/new" size="sm" variant="secondary"><PlusIcon size={16} aria-hidden /> Add service</LinkButton>}>

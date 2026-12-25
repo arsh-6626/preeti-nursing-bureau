@@ -486,3 +486,25 @@ export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().max(160),
   password: z.string().max(128),
 });
+
+export const paymentQrAccountSchema = z.object({
+  accountName: text(120).min(1, "Enter an account name"),
+  upiId: optionalText(120),
+  accountHolder: optionalText(120),
+  accountNumber: optionalText(60),
+  bankAndBranch: optionalText(160),
+  ifsc: optionalText(30),
+  micrCode: optionalText(30),
+  qrImageData: z
+    .string()
+    .trim()
+    .refine(
+      (v) => /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(v),
+      "Upload a valid PNG, JPEG, or WebP QR code image",
+    )
+    .refine((v) => v.length <= 2_000_000, "QR image must be under 1.5 MB"),
+  isDefault: z
+    .union([z.boolean(), z.literal("on"), z.literal("1"), z.literal("true"), z.literal("")])
+    .optional()
+    .transform((v) => v === true || v === "on" || v === "1" || v === "true"),
+});

@@ -6,11 +6,14 @@ import { requireActor } from "@/lib/auth/dal";
 import { formToObject, success, toActionState, type ActionState } from "@/lib/actions/state";
 import {
   createLivingArea,
+  createPaymentQrAccount,
   createServiceArea,
+  deletePaymentQrAccount,
   moveService,
   saveContentPage,
   saveServiceCategory,
   setAreaActive,
+  setDefaultPaymentQrAccount,
   setLivingAreaActive,
   setServiceActive,
   updateBusinessSettings,
@@ -174,6 +177,42 @@ export async function resetPasswordAction(_p: ActionState, fd: FormData): Promis
     await resetUserPassword(actor, String(fd.get("userId")), String(fd.get("password") ?? ""));
     revalidatePath("/admin/users");
     return success("Password reset. The user's sessions were signed out.");
+  } catch (e) {
+    return toActionState(e);
+  }
+}
+
+export async function createPaymentQrAccountAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const actor = await requireActor();
+    await createPaymentQrAccount(actor, formToObject(fd) as never);
+    revalidatePath("/admin/settings");
+    revalidatePath("/admin/billing");
+    return success("Payment QR account saved.");
+  } catch (e) {
+    return toActionState(e);
+  }
+}
+
+export async function setDefaultPaymentQrAccountAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const actor = await requireActor();
+    await setDefaultPaymentQrAccount(actor, String(fd.get("id") ?? ""));
+    revalidatePath("/admin/settings");
+    revalidatePath("/admin/billing");
+    return success("Default payment QR account updated.");
+  } catch (e) {
+    return toActionState(e);
+  }
+}
+
+export async function deletePaymentQrAccountAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const actor = await requireActor();
+    await deletePaymentQrAccount(actor, String(fd.get("id") ?? ""));
+    revalidatePath("/admin/settings");
+    revalidatePath("/admin/billing");
+    return success("Payment QR account removed.");
   } catch (e) {
     return toActionState(e);
   }

@@ -27,13 +27,34 @@ const SAMPLE_TSV = `S.No.\tCustomer Name\tPhone Number\tAddress\t@\tTotal Amount
 const INPUT_CLASS =
   "h-10 w-full rounded-[var(--radius-control)] border border-line-strong bg-paper px-3 text-sm text-navy-950 focus:border-teal-600 focus:outline-none";
 
-export function BillGenerator({ defaultBureauName = "Preeti Nursing Bureau" }: { defaultBureauName?: string }) {
+export interface SavedPaymentQrAccount {
+  id: string;
+  accountName: string;
+  upiId: string | null;
+  accountHolder: string | null;
+  accountNumber: string | null;
+  bankAndBranch: string | null;
+  ifsc: string | null;
+  micrCode: string | null;
+  qrImageData: string;
+  isDefault: boolean;
+}
+
+export function BillGenerator({
+  defaultBureauName = "Preeti Nursing Bureau",
+  savedQrAccounts = [],
+}: {
+  defaultBureauName?: string;
+  savedQrAccounts?: SavedPaymentQrAccount[];
+}) {
+  const defaultSavedQr = savedQrAccounts.find((q) => q.isDefault) ?? savedQrAccounts[0] ?? null;
   const [rawInput, setRawInput] = useState("");
   const [bureauName, setBureauName] = useState(defaultBureauName);
   const [defaultStartDate, setDefaultStartDate] = useState("2026-12-01");
   const [defaultEndDate, setDefaultEndDate] = useState("2026-12-30");
   const [defaultCommissionPerDay, setDefaultCommissionPerDay] = useState(100);
-  const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string | undefined>(undefined);
+  const [selectedQrId, setSelectedQrId] = useState<string>(defaultSavedQr ? defaultSavedQr.id : "none");
+  const [customQrDataUrl, setCustomQrDataUrl] = useState<string | undefined>(undefined);
   const [qrFileName, setQrFileName] = useState<string | null>(null);
   const [bills, setBills] = useState<BillRecord[]>([]);
   const [parseMeta, setParseMeta] = useState<{ delimiter: "tab" | "comma"; skippedRows: number } | null>(null);
@@ -93,10 +114,31 @@ export function BillGenerator({ defaultBureauName = "Preeti Nursing Bureau" }: {
     );
   }
 
-  const paymentFooter = useMemo(
-    () => ({ ...DEFAULT_PAYMENT_FOOTER, qrCodeDataUrl }),
-    [qrCodeDataUrl],
+  const selectedSavedQr = useMemo(
+    () => savedQrAccounts.find((q) => q.id === selectedQrId) ?? null,
+    [savedQrAccounts, selectedQrId],
   );
+
+  const activeQrDataUrl = selectedQrId === "custom" ? customQrDataUrl : selectedSavedQr?.qrImageData;
+
+  const paymentFooter = useMemo(() => {
+    if (selectedSavedQr) {
+      return {
+        ...DEFAULT_PAYMENT_FOOTER,
+        upi: selectedSavedQr.upiId || DEFAULT_PAYMENT_FOOTER.upi,
+        accountHolder: selectedSavedQr.accountHolder || DEFAULT_PAYMENT_FOOTER.accountHolder,
+        accountNumber: selectedSavedQr.accountNumber || DEFAULT_PAYMENT_FOOTER.accountNumber,
+        bankAndBranch: selectedSavedQr.bankAndBranch || DEFAULT_PAYMENT_FOOTER.bankAndBranch,
+        ifsc: selectedSavedQr.ifsc || DEFAULT_PAYMENT_FOOTER.ifsc,
+        micrCode: selectedSavedQr.micrCode || DEFAULT_PAYMENT_FOOTER.micrCode,
+        qrCodeDataUrl: selectedSavedQr.qrImageData,
+      };
+    }
+    return {
+      ...DEFAULT_PAYMENT_FOOTER,
+      qrCodeDataUrl: activeQrDataUrl,
+    };
+  }, [selectedSavedQr, activeQrDataUrl]);
 
   function handleQrUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -104,8 +146,9 @@ export function BillGenerator({ defaultBureauName = "Preeti Nursing Bureau" }: {
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
-        setQrCodeDataUrl(reader.result);
+        setCustomQrDataUrl(reader.result);
         setQrFileName(file.name);
+        setSelectedQrId("custom");
       }
     };
     reader.readAsDataURL(file);
@@ -154,7 +197,7 @@ export function BillGenerator({ defaultBureauName = "Preeti Nursing Bureau" }: {
             </label>
             <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-[var(--radius-control)] border border-line-strong bg-paper px-3 text-sm font-semibold text-navy-900 hover:border-teal-600 hover:text-teal-700">
               <QrCodeIcon size={16} aria-hidden />
-              {qrCodeDataUrl ? "Change Payment QR" : "Attach Payment QR"}
+              {customQrDataUrl ? "Change Custom QR" : "Attach Custom QR"}
               <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleQrUpload} className="sr-only" />
             </label>
             <Button
@@ -189,7 +232,7 @@ export function BillGenerator({ defaultBureauName = "Preeti Nursing Bureau" }: {
           </div>
         }
       >
-        <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
             Bureau Name
             <input type="text" value={bureauName} onChange={(e) => setBureauName(e.target.value)} className={INPUT_CLASS} />
@@ -213,15 +256,35 @@ export function BillGenerator({ defaultBureauName = "Preeti Nursing Bureau" }: {
               className={INPUT_CLASS}
             />
           </label>
+          <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
+            Payment QR Account
+            <select
+              value={selectedQrId}
+              onChange={(e) => setSelectedQrId(e.target.value)}
+              className={INPUT_CLASS}
+            >
+              <option value="none">None (No QR)</option>
+              {savedQrAccounts.map((qr) => (
+                <option key={qr.id} value={qr.id}>
+                  {qr.accountName}{qr.isDefault ? " (Default)" : ""}
+                </option>
+              ))}
+              {customQrDataUrl && <option value="custom">Custom QR ({qrFileName || "uploaded"})</option>}
+            </select>
+          </label>
         </div>
 
-        {qrCodeDataUrl && (
+        {activeQrDataUrl && (
           <div className="mb-4 flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-line bg-mist px-3 py-2">
             <div className="flex items-center gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={qrCodeDataUrl} alt="Payment QR preview" className="size-11 rounded border border-line bg-white object-contain p-0.5" />
+              <img src={activeQrDataUrl} alt="Payment QR preview" className="size-11 rounded border border-line bg-white object-contain p-0.5" />
               <div className="text-xs">
-                <p className="font-semibold text-navy-900">Payment QR attached ({qrFileName || "image"})</p>
+                <p className="font-semibold text-navy-900">
+                  {selectedSavedQr
+                    ? `Payment QR: ${selectedSavedQr.accountName}`
+                    : `Custom Payment QR (${qrFileName || "image"})`}
+                </p>
                 <p className="text-muted">Included on all Online customer PDF bills.</p>
               </div>
             </div>
@@ -230,8 +293,11 @@ export function BillGenerator({ defaultBureauName = "Preeti Nursing Bureau" }: {
               variant="quiet"
               size="sm"
               onClick={() => {
-                setQrCodeDataUrl(undefined);
-                setQrFileName(null);
+                if (selectedQrId === "custom") {
+                  setCustomQrDataUrl(undefined);
+                  setQrFileName(null);
+                }
+                setSelectedQrId("none");
               }}
             >
               Remove QR

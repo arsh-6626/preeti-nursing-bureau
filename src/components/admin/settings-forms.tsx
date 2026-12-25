@@ -4,11 +4,14 @@ import { useState } from "react";
 import { ActionForm, CheckboxField, SelectField, SubmitButton, TextField, TextareaField } from "@/components/ui/form";
 import {
   createAreaAction,
+  createLivingAreaAction,
+  createPaymentQrAccountAction,
   saveBusinessSettingsAction,
   saveCommissionPolicyAction,
   saveContentPageAction,
   savePricingAction,
-  saveServiceAction, createLivingAreaAction } from "@/app/admin/actions/settings";
+  saveServiceAction,
+} from "@/app/admin/actions/settings";
 import { COMMISSION_BASIS_LABELS, COMMISSION_RECOGNITION_LABELS, RATE_PERIOD_LABELS } from "@/lib/domain/labels";
 
 const opts = (r: Record<string, string>) => Object.entries(r).map(([value, label]) => ({ value, label }));
@@ -141,6 +144,72 @@ export function ServiceForm({ d }: { d: { id?: string; name: string; slug: strin
       <CheckboxField name="isNursing" label="Qualified nursing service (not general caregiving)" defaultChecked={d.isNursing} />
       <CheckboxField name="isActive" label="Active and shown on the website" defaultChecked={d.isActive} />
       <div className="sm:col-span-2"><SubmitButton>{d.id ? "Save service" : "Create service"}</SubmitButton></div>
+    </ActionForm>
+  );
+}
+
+export function PaymentQrAccountForm() {
+  const [qrDataUrl, setQrDataUrl] = useState("");
+  const [fileName, setFileName] = useState<string | null>(null);
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setQrDataUrl(reader.result);
+        setFileName(file.name);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  return (
+    <ActionForm
+      action={createPaymentQrAccountAction}
+      className="grid gap-4 sm:grid-cols-2"
+      resetOnSuccess
+    >
+      <input type="hidden" name="qrImageData" value={qrDataUrl} />
+      <TextField
+        name="accountName"
+        label="Account name"
+        required
+        placeholder="e.g. Santosh Bhanot - PNB"
+        hint="Shown in the Bill Generator dropdown"
+      />
+      <div className="flex flex-col gap-1.5">
+        <label className="text-sm font-medium text-navy-900">
+          QR code image <span className="text-rose-700">*</span>
+        </label>
+        <input
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          required={!qrDataUrl}
+          onChange={handleFileChange}
+          className="h-11 w-full rounded-[var(--radius-control)] border border-line-strong bg-paper px-3 py-2 text-sm text-navy-950 file:mr-3 file:rounded file:border-0 file:bg-mist file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-navy-900"
+        />
+        {qrDataUrl && (
+          <div className="mt-1 flex items-center gap-2 text-xs text-muted">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={qrDataUrl} alt="QR preview" className="size-10 rounded border border-line bg-white object-contain p-0.5" />
+            <span>{fileName ?? "QR ready"}</span>
+          </div>
+        )}
+      </div>
+      <TextField name="upiId" label="UPI ID / Phone (optional)" placeholder="e.g. 9312476156" />
+      <TextField name="accountHolder" label="Account holder (optional)" placeholder="e.g. Santosh Bhanot" />
+      <TextField name="accountNumber" label="Account number (optional)" placeholder="e.g. 617000100282984.00" />
+      <TextField name="bankAndBranch" label="Bank & branch (optional)" placeholder="e.g. Punjab National Bank, Rana Pratap Bagh" />
+      <TextField name="ifsc" label="IFSC (optional)" placeholder="e.g. PUNB0061700" />
+      <TextField name="micrCode" label="MICR code (optional)" placeholder="e.g. 110024027" />
+      <CheckboxField name="isDefault" label="Set as default QR account in Bill Generator" className="sm:col-span-2" />
+      <div className="sm:col-span-2">
+        <SubmitButton variant="secondary" disabled={!qrDataUrl}>
+          Add QR account
+        </SubmitButton>
+      </div>
     </ActionForm>
   );
 }

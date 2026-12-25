@@ -9,6 +9,7 @@ import {
   businessSettingsSchema,
   commissionPolicySchema,
   contentPageSchema,
+  paymentQrAccountSchema,
   pricingRuleSchema,
   serviceAreaSchema,
   serviceCategorySchema, livingAreaSchema } from "@/lib/validation/admin";
@@ -322,5 +323,82 @@ export async function saveContentPage(actor: Actor, input: z.input<typeof conten
   await db.$transaction(async (tx) => {
     const page = await tx.contentPage.upsert({ where: { slug: data.slug }, update: data, create: data });
     await audit({ actorId: actor.id, action: "content.update", entityType: "ContentPage", entityId: page.id, summary: `Updated page "${page.title}"` }, tx);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Payment QR accounts
+// ---------------------------------------------------------------------------
+
+export async function listPaymentQrAccounts(actor: Actor) {
+  assertCan(actor, "finance:read");
+  return db.paymentQrAccount.findMany({
+    orderBy: [{ isDefault: "desc" }, { accountName: "asc" }],
+  });
+}
+
+export async function createPaymentQrAccount(actor: Actor, input: z.input<typeof paymentQrAccountSchema>) {
+  assertCan(actor, "settings:write");
+  const data = paymentQrAccountSchema.parse(input);
+  const existing = await db.paymentQrAccount.findUnique({ where: { accountName: data.accountName } });
+  if (existing) throw new DomainError("An account with this name already exists.");
+
+  return db.$transaction(async (tx) => {
+    if (data.isDefault) {
+      await tx.paymentQrAccount.updateMany({ where: { isDefault: true }, data: { isDefault: false } });
+    }
+    const created = await tx.paymentQrAccount.create({ data });
+    await audit(
+      {
+        actorId: actor.id,
+        action: "settings.payment_qr_create",
+        entityType: "PaymentQrAccount",
+        entityId: created.id,
+        summary: `Added payment QR account "${created.accountName}"`,
+      },
+      tx,
+    );
+    return created;
+  });
+}
+
+export async function setDefaultPaymentQrAccount(actor: Actor, id: string) {
+  assertCan(actor, "settings:write");
+  const row = await db.paymentQrAccount.findUnique({ where: { id } });
+  if (!row) throw new NotFoundError("Payment QR account not found.");
+
+  await db.$transaction(async (tx) => {
+    await tx.paymentQrAccount.updateMany({ where: { isDefault: true }, data: { isDefault: false } });
+    await tx.paymentQrAccount.update({ where: { id }, data: { isDefault: true } });
+    await audit(
+      {
+        actorId: actor.id,
+        action: "settings.payment_qr_default",
+        entityType: "PaymentQrAccount",
+        entityId: id,
+        summary: `Set "${row.accountName}" as default payment QR account`,
+      },
+      tx,
+    );
+  });
+}
+
+export async function deletePaymentQrAccount(actor: Actor, id: string) {
+  assertCan(actor, "settings:write");
+  const row = await db.paymentQrAccount.findUnique({ where: { id } });
+  if (!row) throw new NotFoundError("Payment QR account not found.");
+
+  await db.$transaction(async (tx) => {
+    await tx.paymentQrAccount.delete({ where: { id } });
+    await audit(
+      {
+        actorId: actor.id,
+        action: "settings.payment_qr_delete",
+        entityType: "PaymentQrAccount",
+        entityId: id,
+        summary: `Deleted payment QR account "${row.accountName}"`,
+      },
+      tx,
+    );
   });
 }
