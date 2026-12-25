@@ -7,6 +7,7 @@ import {
   DEFAULT_PAYMENT_FOOTER,
   deriveBillingMonth,
   formatIndianAmount,
+  type BillDutyType,
   type BillRecord,
   type PaymentMode,
 } from "@/lib/billing/bill-types";
@@ -593,6 +594,7 @@ export function BillGenerator({
                   <Th>S.No.</Th>
                   <Th>Customer &amp; Contact</Th>
                   <Th>Staff Name</Th>
+                  <Th>Bill Type</Th>
                   <Th>Mode</Th>
                   <Th className="text-right">Days</Th>
                   <Th className="text-right">Daily Fee</Th>
@@ -669,6 +671,18 @@ export function BillGenerator({
                           className={CELL_INPUT_CLASS}
                         />
                         {bill.notes.length > 0 && <div className="px-1.5 text-xs text-muted">{bill.notes.join(" · ")}</div>}
+                      </Td>
+                      <Td>
+                        <select
+                          aria-label="Bill type"
+                          value={bill.dutyType}
+                          onChange={(e) => updateBill(bill.id, { dutyType: e.target.value as BillDutyType })}
+                          className="h-8 rounded border border-line-strong bg-paper px-2 text-xs font-semibold text-navy-900 focus:border-teal-600 focus:outline-none"
+                        >
+                          <option value="12hr">12 hrs</option>
+                          <option value="24hr">24 hrs</option>
+                          <option value="12hr_day_night">12 hrs Day + Night</option>
+                        </select>
                       </Td>
                       <Td>
                         <select

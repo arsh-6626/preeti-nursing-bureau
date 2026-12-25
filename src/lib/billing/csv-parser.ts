@@ -1,4 +1,4 @@
-import { calculateInclusiveDays, deriveBillingMonth, type BillRecord, type PaymentMode } from "./bill-types";
+import { calculateInclusiveDays, deriveBillingMonth, type BillDutyType, type BillRecord, type PaymentMode } from "./bill-types";
 
 export interface ParseDefaults {
   bureauName: string;
@@ -269,6 +269,14 @@ function addDays(isoDate: string, daysToAdd: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+function parseDutyType(raw: string, hasDayAndNightStaff: boolean): BillDutyType {
+  if (hasDayAndNightStaff) return "12hr_day_night";
+  const lower = raw.trim().toLowerCase();
+  if (/day.*night|night.*day|12\s*\+\s*12|dual/.test(lower)) return "12hr_day_night";
+  if (/\b12\b/.test(lower)) return "12hr";
+  return "24hr";
+}
+
 function parsePaymentMode(raw: string | undefined): PaymentMode {
   if (!raw) return "Online";
   return raw.trim().toLowerCase() === "cash" ? "Cash" : "Online";
@@ -374,9 +382,9 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
 
     const combinedDayNight = [staffDayRaw, staffNightRaw].filter(Boolean).join(" / ");
     const staffName = combinedDayNight || staffNameCol;
+    const dutyType = parseDutyType(dutyTypeRaw, Boolean(staffDayRaw && staffNightRaw));
 
     const extraNotes = [
-      ...(dutyTypeRaw ? [`Duty: ${dutyTypeRaw}`] : []),
       ...row
         .slice(map.maxKnownIndex + 1)
         .map((s) => s.trim())
@@ -474,6 +482,7 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
       clientName: customerName,
       clientAddress: address,
       clientContact: phone,
+      dutyType,
       primaryStaffName: staffName || "Assigned Staff",
       primaryStaffContact: "",
       totalDailyFee,

@@ -1,4 +1,5 @@
 export type PaymentMode = "Online" | "Cash";
+export type BillDutyType = "12hr" | "24hr" | "12hr_day_night";
 
 export interface StaffBreakdownItem {
   name: string;
@@ -22,6 +23,7 @@ export interface BillRecord {
   clientContact: string;
 
   // Staff & Daily Rates
+  dutyType: BillDutyType;
   primaryStaffName: string;
   primaryStaffContact: string;
   totalDailyFee: number;

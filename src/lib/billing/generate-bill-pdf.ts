@@ -4,9 +4,17 @@ import {
   computeBill,
   DEFAULT_PAYMENT_FOOTER,
   formatIndianAmount,
+  splitStaffNames,
+  type BillDutyType,
   type BillRecord,
   type PaymentFooterDetails,
 } from "./bill-types";
+
+const DUTY_TYPE_LABELS: Record<BillDutyType, string> = {
+  "12hr": "12 hrs",
+  "24hr": "24 hrs",
+  "12hr_day_night": "12 hrs Day + Night",
+};
 
 function formatDisplayDate(iso: string): string {
   if (!iso) return "-";
@@ -111,6 +119,7 @@ export function buildCustomerBillPdf(
   doc.text(`Phone: ${bill.clientContact || "-"}`, margin, afterAddressY + 1.5);
 
   // Right column details
+  const dutyLabel = DUTY_TYPE_LABELS[bill.dutyType] ?? "24 hrs";
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
   doc.setTextColor(...ink);
@@ -121,6 +130,8 @@ export function buildCustomerBillPdf(
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10.5);
   doc.setTextColor(...bodyInk);
+  doc.text(`Duty Type: ${dutyLabel}`, colRightX, rateY);
+  rateY += 5.5;
   if (bill.primaryStaffContact) {
     doc.text(`Staff Contact: ${bill.primaryStaffContact}`, colRightX, rateY);
     rateY += 5.5;
@@ -139,6 +150,66 @@ export function buildCustomerBillPdf(
   doc.setFontSize(10.5);
   doc.setTextColor(...ink);
   doc.text("DUTY & ATTENDANCE LOG", margin, y);
+
+  const isDualShift = bill.dutyType === "12hr_day_night";
+  const dutyLogRows: string[][] = [];
+
+  if (isDualShift) {
+    const dayEntry = bill.staffEntries?.[0];
+    const nightEntry = bill.staffEntries?.[1];
+    const fallbackNames = splitStaffNames(bill.primaryStaffName);
+    const dayName = dayEntry?.name || fallbackNames[0] || "-";
+    const nightName = nightEntry?.name || fallbackNames[1] || "-";
+    const dayDays = dayEntry?.days && dayEntry.days > 0 ? dayEntry.days : calc.primaryDutyDays;
+    const nightDays = nightEntry?.days && nightEntry.days > 0 ? nightEntry.days : calc.primaryDutyDays;
+
+    dutyLogRows.push(
+      [
+        "Day Shift (12 hrs)",
+        dayName,
+        formatDisplayDate(bill.primaryStartDate),
+        formatDisplayDate(bill.primaryEndDate),
+        String(dayDays),
+        "Active",
+      ],
+      [
+        "Night Shift (12 hrs)",
+        nightName,
+        formatDisplayDate(bill.primaryStartDate),
+        formatDisplayDate(bill.primaryEndDate),
+        String(nightDays),
+        "Active",
+      ],
+    );
+  } else {
+    dutyLogRows.push([
+      `Primary Duty (${dutyLabel})`,
+      bill.primaryStaffName || "-",
+      formatDisplayDate(bill.primaryStartDate),
+      formatDisplayDate(bill.primaryEndDate),
+      String(calc.primaryDutyDays),
+      "Active",
+    ]);
+  }
+
+  dutyLogRows.push(
+    [
+      "Leave / Days Off",
+      bill.primaryStaffName || "-",
+      bill.leaveDays > 0 ? formatDisplayDate(bill.leaveStartDate) : "-",
+      bill.leaveDays > 0 ? formatDisplayDate(bill.leaveEndDate) : "-",
+      String(bill.leaveDays),
+      "Days Off",
+    ],
+    [
+      "Replacement Staff",
+      bill.replacementDays > 0 ? bill.replacementStaffName || "-" : "-",
+      bill.replacementDays > 0 ? formatDisplayDate(bill.replacementStartDate) : "-",
+      bill.replacementDays > 0 ? formatDisplayDate(bill.replacementEndDate) : "-",
+      String(bill.replacementDays),
+      "Standby",
+    ],
+  );
 
   autoTable(doc, {
     startY: y + 3,
@@ -161,40 +232,15 @@ export function buildCustomerBillPdf(
       lineColor: rule,
     },
     columnStyles: {
-      0: { cellWidth: 42, fontStyle: "bold" },
-      1: { cellWidth: 38 },
+      0: { cellWidth: 44, fontStyle: "bold" },
+      1: { cellWidth: 36 },
       2: { cellWidth: 27 },
       3: { cellWidth: 27 },
       4: { cellWidth: 16, halign: "right" },
       5: { cellWidth: 30, halign: "right", textColor: slate },
     },
     head: [["Category", "Staff", "Start Date", "End Date", "Days", "Status"]],
-    body: [
-      [
-        "Primary Duty",
-        bill.primaryStaffName || "-",
-        formatDisplayDate(bill.primaryStartDate),
-        formatDisplayDate(bill.primaryEndDate),
-        String(calc.primaryDutyDays),
-        "Active",
-      ],
-      [
-        "Leave / Days Off",
-        bill.primaryStaffName || "-",
-        bill.leaveDays > 0 ? formatDisplayDate(bill.leaveStartDate) : "-",
-        bill.leaveDays > 0 ? formatDisplayDate(bill.leaveEndDate) : "-",
-        String(bill.leaveDays),
-        "Days Off",
-      ],
-      [
-        "Replacement Staff",
-        bill.replacementDays > 0 ? bill.replacementStaffName || "-" : "-",
-        bill.replacementDays > 0 ? formatDisplayDate(bill.replacementStartDate) : "-",
-        bill.replacementDays > 0 ? formatDisplayDate(bill.replacementEndDate) : "-",
-        String(bill.replacementDays),
-        "Standby",
-      ],
-    ],
+    body: dutyLogRows,
     foot: [["Net Working Days", "", "", "Primary - Leave", String(calc.netWorkingDays), "Billable"]],
     footStyles: {
       fillColor: surface,
@@ -214,17 +260,21 @@ export function buildCustomerBillPdf(
   doc.text("BILL SUMMARY", margin, y);
 
   const billSummaryRows: [string, string, string][] = [];
-  if (bill.staffEntries && bill.staffEntries.length > 1) {
-    // Separate staff amounts by name only (consolidated bureau advance/commission remains combined)
-    const totalEntryGross = bill.staffEntries.reduce((acc, s) => acc + s.grossAmount, 0);
+  const dualNames = splitStaffNames(bill.primaryStaffName);
+  if (isDualShift && ((bill.staffEntries && bill.staffEntries.length > 1) || dualNames.length > 1)) {
+    const entries =
+      bill.staffEntries && bill.staffEntries.length > 1
+        ? bill.staffEntries
+        : dualNames.map((name) => ({ name, rate: 0, days: calc.netWorkingDays, grossAmount: 0 }));
+    const totalEntryGross = entries.reduce((acc, s) => acc + s.grossAmount, 0);
     let allocated = 0;
-    bill.staffEntries.forEach((entry, idx) => {
-      const isLast = idx === bill.staffEntries!.length - 1;
+    entries.forEach((entry, idx) => {
+      const isLast = idx === entries.length - 1;
       const share = isLast
         ? Math.round((calc.primaryStaffFees - allocated) * 100) / 100
         : totalEntryGross > 0
-          ? Math.round((calc.primaryStaffFees * (entry.grossAmount / totalEntryGross)) * 100) / 100
-          : Math.round((calc.primaryStaffFees / bill.staffEntries!.length) * 100) / 100;
+          ? Math.round(calc.primaryStaffFees * (entry.grossAmount / totalEntryGross) * 100) / 100
+          : Math.round((calc.primaryStaffFees / entries.length) * 100) / 100;
       allocated += share;
       const detail =
         entry.days > 0 && entry.rate > 0
@@ -234,7 +284,7 @@ export function buildCustomerBillPdf(
     });
   } else {
     billSummaryRows.push([
-      "Primary Staff Fees",
+      `Primary Staff Fees (${dutyLabel})`,
       `${calc.netWorkingDays} days x Rs. ${formatIndianAmount(calc.staffDailyRate)}/day`,
       `Rs. ${formatIndianAmount(calc.primaryStaffFees)}`,
     ]);
