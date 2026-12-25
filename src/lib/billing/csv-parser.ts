@@ -182,7 +182,7 @@ function detectColumns(headerRow: string[]): ColumnMap | null {
   const numDays = findCol(["noofdays", "numberofdays", "dutydays", "primarydays", "days"], ["working", "night", "leave"]);
   const numLeaves = findCol(["noofleaves", "numberofleaves", "leaves", "daysoff", "leavedays"]);
   const totalAmount = findCol(["totalamount", "total"], ["payabletobureau", "payabletostaff", "staff", "advance", "gross"]);
-  const advanceByClient = findCol(["advancebyclient", "clientadvance"], ["preeti", "bureau", "day", "night"]);
+  const advanceByClient = findCol(["totaladvancebyclient", "advancebyclient", "clientadvance"], ["preeti", "bureau", "day", "night"]);
   const commission = findCol([
     "totalamountpayabletobureau",
     "payabletobureau",
