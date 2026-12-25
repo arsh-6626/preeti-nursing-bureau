@@ -239,70 +239,8 @@ export function buildCustomerBillPdf(
     },
   });
 
-  // 6. Settlement Summary
+  // 6. Payment Footer (Online Bills vs Cash)
   y = getLastTableY(doc, 185) + 6;
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
-  doc.setTextColor(...navy);
-  doc.text("Settlement Summary", margin, y);
-
-  const staffShareRows: [string, string, string][] = [
-    [
-      "Bureau Share",
-      `${calc.bureauSharePercent.toFixed(2)}% of Total`,
-      `Rs. ${formatIndianAmount(calc.bureauCommissionTotal)}`,
-    ],
-    [
-      "Staff Share (Total)",
-      `${calc.staffSharePercent.toFixed(2)}% of Total`,
-      `Rs. ${formatIndianAmount(calc.totalStaffShare)}`,
-    ],
-  ];
-
-  if (calc.staffBreakdown.length > 1) {
-    for (const member of calc.staffBreakdown) {
-      staffShareRows.push([
-        `   - ${member.name}`,
-        `${member.percentOfTotal.toFixed(2)}% of Total`,
-        `Rs. ${formatIndianAmount(member.amount)}`,
-      ]);
-    }
-  }
-
-  autoTable(doc, {
-    startY: y + 2,
-    margin: { left: margin, right: margin },
-    theme: "grid",
-    styles: {
-      font: "helvetica",
-      fontSize: 8.5,
-      cellPadding: 2.2,
-      lineColor: lineGray,
-      lineWidth: 0.25,
-      textColor: [25, 35, 48],
-    },
-    headStyles: {
-      fillColor: mist,
-      textColor: navy,
-      fontStyle: "bold",
-    },
-    columnStyles: {
-      0: { cellWidth: 72 },
-      1: { cellWidth: 70 },
-      2: { cellWidth: 40, halign: "right", fontStyle: "bold" },
-    },
-    head: [["Settlement Party", "% of Total", "Amount (INR)"]],
-    body: staffShareRows,
-    foot: [["Grand Total Payable", "100.00%", `Rs. ${formatIndianAmount(calc.grandTotalPayable)}`]],
-    footStyles: {
-      fillColor: mist,
-      textColor: navy,
-      fontStyle: "bold",
-    },
-  });
-
-  // 7. Payment Footer (Online Bills vs Cash)
-  y = getLastTableY(doc, 232) + 6;
   if (bill.paymentMode === "Online") {
     doc.setFillColor(...mist);
     doc.setDrawColor(...lineGray);
