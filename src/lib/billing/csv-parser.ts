@@ -69,18 +69,26 @@ export function parseRateExpression(raw: string | undefined): { totalDailyFee: n
   return { totalDailyFee: null, rateHints: [] };
 }
 
-/** Parses RFC-4180 CSV or TSV text into a 2D array of trimmed cell strings. */
+/** Parses RFC-4180 CSV, TSV, or multi-space-aligned text into a 2D array of trimmed cell strings. */
 export function parseDelimitedRows(input: string): { rows: string[][]; delimiter: "tab" | "comma" } {
   const normalized = input.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
   const firstNonEmptyLine = normalized.split("\n").find((l) => l.trim().length > 0) ?? "";
-  const delimiter: "tab" | "comma" = firstNonEmptyLine.includes("\t") ? "tab" : "comma";
 
-  if (delimiter === "tab") {
+  if (firstNonEmptyLine.includes("\t")) {
     const rows = normalized
       .split("\n")
       .map((line) => line.split("\t").map((cell) => cell.trim()));
-    return { rows, delimiter };
+    return { rows, delimiter: "tab" };
   }
+
+  if (!firstNonEmptyLine.includes(",") && /\s{2,}/.test(firstNonEmptyLine)) {
+    const rows = normalized
+      .split("\n")
+      .map((line) => line.split(/\s{2,}/).map((cell) => cell.trim()));
+    return { rows, delimiter: "tab" };
+  }
+
+  const delimiter: "tab" | "comma" = "comma";
 
   // Proper CSV state-machine parser handling quoted fields & escaped quotes
   const rows: string[][] = [];
@@ -129,34 +137,71 @@ interface ColumnMap {
   phoneNumber: number;
   address: number;
   rate: number;
+  numDays: number;
+  numLeaves: number;
   totalAmount: number;
-  staffAmount: number;
+  advanceByClient: number;
   commission: number;
+  payableAmount: number;
+  staffAmount: number;
   paymentMode: number;
+  dutyType: number;
+  staffDay: number;
+  staffNight: number;
   staffName: number;
   maxKnownIndex: number;
 }
 
 function detectColumns(headerRow: string[]): ColumnMap | null {
   const norm = headerRow.map((h) => h.toLowerCase().replace(/[^a-z0-9@]/g, ""));
-  const findCol = (candidates: string[]) => norm.findIndex((h) => candidates.some((c) => h === c || h.includes(c)));
+  const findExact = (candidates: string[]) => norm.findIndex((h) => candidates.includes(h));
+  const findCol = (candidates: string[], exclude: string[] = []) => {
+    const exact = findExact(candidates);
+    if (exact !== -1) return exact;
+    return norm.findIndex(
+      (h) => candidates.some((c) => h.includes(c)) && !exclude.some((ex) => h.includes(ex)),
+    );
+  };
 
-  const customerName = findCol(["customername", "clientname", "customer", "client", "name"]);
+  const customerName = findCol(["customername", "clientname", "customer", "client", "name"], ["staff", "account"]);
   if (customerName === -1) return null;
 
   const serialNo = findCol(["sno", "slno", "serial", "#"]);
   const phoneNumber = findCol(["phonenumber", "phone", "contact", "mobile"]);
   const address = findCol(["address", "addr"]);
   const rate = findCol(["@", "rate", "dailyfee", "totaldailyfee"]);
-  const totalAmount = findCol(["totalamount", "totalpayable", "total", "amount"]);
-  const staffAmount = findCol(["staffamount", "stafffees", "staffshare", "staff"]);
+  const numDays = findCol(["noofdays", "numberofdays", "dutydays", "primarydays", "days"]);
+  const numLeaves = findCol(["noofleaves", "numberofleaves", "leaves", "daysoff", "leavedays"]);
+  const totalAmount = findCol(["totalamount", "total"], ["payabletobureau"]);
+  const advanceByClient = findCol(["advancebyclient", "clientadvance", "advance"], ["preeti", "bureau"]);
   const commission = findCol(["commision", "commission", "bureaucommission"]);
+  const payableAmount = findCol(["payableamount", "netpayable"], ["bureau"]);
+  const staffAmount = findCol(["staffamount", "stafffees", "staffshare", "staff"], ["staffname", "staffday", "staffnight"]);
   const paymentMode = findCol(["modeofpayment", "paymentmode", "mode"]);
+  const dutyType = findCol(["dutytype", "shifttype"]);
+  const staffDay = findCol(["staffday", "daystaff"]);
+  const staffNight = findCol(["staffnight", "nightstaff"]);
   const staffName = findCol(["staffname", "caregiver", "primarystaff"]);
 
-  const indices = [serialNo, customerName, phoneNumber, address, rate, totalAmount, staffAmount, commission, paymentMode, staffName].filter(
-    (i) => i >= 0,
-  );
+  const indices = [
+    serialNo,
+    customerName,
+    phoneNumber,
+    address,
+    rate,
+    numDays,
+    numLeaves,
+    totalAmount,
+    advanceByClient,
+    commission,
+    payableAmount,
+    staffAmount,
+    paymentMode,
+    dutyType,
+    staffDay,
+    staffNight,
+    staffName,
+  ].filter((i) => i >= 0);
 
   return {
     serialNo,
@@ -164,10 +209,17 @@ function detectColumns(headerRow: string[]): ColumnMap | null {
     phoneNumber,
     address,
     rate,
+    numDays,
+    numLeaves,
     totalAmount,
-    staffAmount,
+    advanceByClient,
     commission,
+    payableAmount,
+    staffAmount,
     paymentMode,
+    dutyType,
+    staffDay,
+    staffNight,
     staffName,
     maxKnownIndex: indices.length > 0 ? Math.max(...indices) : 0,
   };
@@ -208,10 +260,17 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
     phoneNumber: 2,
     address: 3,
     rate: 4,
+    numDays: -1,
+    numLeaves: -1,
     totalAmount: 5,
-    staffAmount: 6,
+    advanceByClient: -1,
     commission: 7,
+    payableAmount: -1,
+    staffAmount: 6,
     paymentMode: 8,
+    dutyType: -1,
+    staffDay: -1,
+    staffNight: -1,
     staffName: 9,
     maxKnownIndex: 9,
   };
@@ -239,26 +298,45 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
     const phone = map.phoneNumber >= 0 ? (row[map.phoneNumber] ?? "").trim() : "";
     const address = map.address >= 0 ? (row[map.address] ?? "").trim() : "";
     const rateRaw = map.rate >= 0 ? row[map.rate] : "";
+    const numDaysRaw = map.numDays >= 0 ? row[map.numDays] : "";
+    const numLeavesRaw = map.numLeaves >= 0 ? row[map.numLeaves] : "";
     const totalRaw = map.totalAmount >= 0 ? row[map.totalAmount] : "";
+    const advanceClientRaw = map.advanceByClient >= 0 ? row[map.advanceByClient] : "";
     const staffAmountRaw = map.staffAmount >= 0 ? row[map.staffAmount] : "";
     const commissionRaw = map.commission >= 0 ? row[map.commission] : "";
+    const payableRaw = map.payableAmount >= 0 ? row[map.payableAmount] : "";
     const modeRaw = map.paymentMode >= 0 ? row[map.paymentMode] : "";
-    const staffName = map.staffName >= 0 ? (row[map.staffName] ?? "").trim() : "";
+    const dutyTypeRaw = map.dutyType >= 0 ? (row[map.dutyType] ?? "").trim() : "";
+    const staffDayRaw = map.staffDay >= 0 ? (row[map.staffDay] ?? "").trim() : "";
+    const staffNightRaw = map.staffNight >= 0 ? (row[map.staffNight] ?? "").trim() : "";
+    const staffNameCol = map.staffName >= 0 ? (row[map.staffName] ?? "").trim() : "";
 
-    const extraNotes = row
-      .slice(map.maxKnownIndex + 1)
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const combinedDayNight = [staffDayRaw, staffNightRaw].filter(Boolean).join(" / ");
+    const staffName = combinedDayNight || staffNameCol;
+
+    const extraNotes = [
+      ...(dutyTypeRaw ? [`Duty: ${dutyTypeRaw}`] : []),
+      ...row
+        .slice(map.maxKnownIndex + 1)
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ];
 
     const parsedRate = parseRateExpression(rateRaw);
+    const csvDaysRaw = parseIndianNumber(numDaysRaw);
+    const csvLeavesRaw = parseIndianNumber(numLeavesRaw);
     const csvTotalRaw = parseIndianNumber(totalRaw);
+    const csvAdvanceClientRaw = parseIndianNumber(advanceClientRaw);
     const csvStaffRaw = parseIndianNumber(staffAmountRaw);
     const csvCommissionRaw = parseIndianNumber(commissionRaw);
+    const csvPayableRaw = parseIndianNumber(payableRaw);
 
     // Blank numeric cells evaluate to 0 (per ONLINE NOV26 sheet rules)
     const csvTotal = csvTotalRaw ?? 0;
+    const csvAdvanceClient = csvAdvanceClientRaw ?? 0;
     const csvStaff = csvStaffRaw ?? 0;
     const csvCommission = csvCommissionRaw ?? 0;
+    const hasExplicitDays = map.numDays >= 0 && csvDaysRaw !== null;
     const hasExplicitCommission = csvCommissionRaw !== null;
 
     const warnings: string[] = [];
@@ -267,9 +345,25 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
     let leaveDays = 0;
     let totalDailyFee = parsedRate.totalDailyFee ?? 0;
     let bureauCommissionPerDay = 0;
-    let adjustments = 0;
+    let adjustments = csvAdvanceClient !== 0 ? -Math.abs(csvAdvanceClient) : 0;
 
-    if (csvTotal === 0 && csvStaff === 0 && csvCommission === 0) {
+    if (hasExplicitDays) {
+      const pDays = Math.max(0, Math.floor(csvDaysRaw ?? 0));
+      leaveDays = Math.max(0, Math.floor(csvLeavesRaw ?? 0));
+      const netDays = Math.max(0, pDays - leaveDays);
+      primaryEndDate = pDays > 0 ? addDays(primaryStartDate, pDays - 1) : "";
+
+      if (totalDailyFee === 0 && csvTotal > 0 && netDays > 0) {
+        totalDailyFee = Math.round((csvTotal / netDays) * 100) / 100;
+      }
+      bureauCommissionPerDay = netDays > 0 ? Math.round((csvCommission / netDays) * 100) / 100 : csvCommission;
+
+      if (csvPayableRaw !== null) {
+        const expectedBeforeAdj = netDays * totalDailyFee;
+        const impliedAdj = Math.round((csvPayableRaw - expectedBeforeAdj) * 100) / 100;
+        adjustments = impliedAdj;
+      }
+    } else if (csvTotal === 0 && csvStaff === 0 && csvCommission === 0) {
       // Blank Total/Staff/Commission evaluate to 0
       primaryEndDate = "";
       leaveDays = 0;
@@ -288,15 +382,15 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
         totalDailyFee = csvTotal;
         bureauCommissionPerDay = csvCommission;
       } else {
-        // Total doesn't divide evenly by daily rate (e.g. Bandita Singhal ₹2,800 with @ 800 x 1)
+        // Total doesn't divide evenly by daily rate
         const activeDays = defaultDays;
         bureauCommissionPerDay = Math.round((csvCommission / activeDays) * 100) / 100;
         const computedBeforeAdj = activeDays * totalDailyFee;
         adjustments = Math.round((csvTotal - computedBeforeAdj) * 100) / 100;
       }
     } else if (totalDailyFee === 0 && csvTotal > 0) {
-      // No "@" rate provided, only a Total Amount (e.g. Ashna Aggarwal 2,800.00, Manu Verma 14,700.00)
-      primaryEndDate = primaryStartDate; // 1 day flat entry
+      // No "@" rate provided, only a Total Amount
+      primaryEndDate = primaryStartDate;
       totalDailyFee = csvTotal;
       bureauCommissionPerDay = csvCommission;
       warnings.push("Daily rate (@) blank in CSV; treated as 1-day flat bill.");
