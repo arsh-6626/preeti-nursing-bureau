@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { DownloadSimpleIcon, FileCsvIcon, PencilSimpleIcon, TrashIcon, UploadSimpleIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { DownloadSimpleIcon, FileCsvIcon, PencilSimpleIcon, QrCodeIcon, TrashIcon, UploadSimpleIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import {
   computeBill,
   DEFAULT_PAYMENT_FOOTER,
@@ -33,6 +33,8 @@ export function BillGenerator({ defaultBureauName = "Preeti Nursing Bureau" }: {
   const [defaultStartDate, setDefaultStartDate] = useState("2026-12-01");
   const [defaultEndDate, setDefaultEndDate] = useState("2026-12-30");
   const [defaultCommissionPerDay, setDefaultCommissionPerDay] = useState(100);
+  const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string | undefined>(undefined);
+  const [qrFileName, setQrFileName] = useState<string | null>(null);
   const [bills, setBills] = useState<BillRecord[]>([]);
   const [parseMeta, setParseMeta] = useState<{ delimiter: "tab" | "comma"; skippedRows: number } | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -91,10 +93,29 @@ export function BillGenerator({ defaultBureauName = "Preeti Nursing Bureau" }: {
     );
   }
 
+  const paymentFooter = useMemo(
+    () => ({ ...DEFAULT_PAYMENT_FOOTER, qrCodeDataUrl }),
+    [qrCodeDataUrl],
+  );
+
+  function handleQrUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setQrCodeDataUrl(reader.result);
+        setQrFileName(file.name);
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  }
+
   function handleDownloadAll() {
     bills.forEach((bill, index) => {
       setTimeout(() => {
-        downloadCustomerBillPdf(bill, DEFAULT_PAYMENT_FOOTER);
+        downloadCustomerBillPdf(bill, paymentFooter);
       }, index * 150);
     });
   }
@@ -130,6 +151,11 @@ export function BillGenerator({ defaultBureauName = "Preeti Nursing Bureau" }: {
               <UploadSimpleIcon size={16} aria-hidden />
               Upload CSV / TSV
               <input type="file" accept=".csv,.tsv,.txt" onChange={handleFileUpload} className="sr-only" />
+            </label>
+            <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-[var(--radius-control)] border border-line-strong bg-paper px-3 text-sm font-semibold text-navy-900 hover:border-teal-600 hover:text-teal-700">
+              <QrCodeIcon size={16} aria-hidden />
+              {qrCodeDataUrl ? "Change Payment QR" : "Attach Payment QR"}
+              <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleQrUpload} className="sr-only" />
             </label>
             <Button
               type="button"
@@ -189,6 +215,30 @@ export function BillGenerator({ defaultBureauName = "Preeti Nursing Bureau" }: {
           </label>
         </div>
 
+        {qrCodeDataUrl && (
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-line bg-mist px-3 py-2">
+            <div className="flex items-center gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={qrCodeDataUrl} alt="Payment QR preview" className="size-11 rounded border border-line bg-white object-contain p-0.5" />
+              <div className="text-xs">
+                <p className="font-semibold text-navy-900">Payment QR attached ({qrFileName || "image"})</p>
+                <p className="text-muted">Included on all Online customer PDF bills.</p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="quiet"
+              size="sm"
+              onClick={() => {
+                setQrCodeDataUrl(undefined);
+                setQrFileName(null);
+              }}
+            >
+              Remove QR
+            </Button>
+          </div>
+        )}
+
         <label className="flex flex-col gap-1.5 text-xs font-semibold text-muted">
           Paste CSV or Tab-Separated Table Data
           <textarea
@@ -233,7 +283,7 @@ export function BillGenerator({ defaultBureauName = "Preeti Nursing Bureau" }: {
           description="Adjust duty dates, days off, replacement staff, daily rates, or advances. Changes update the PDF immediately."
           actions={
             <div className="flex items-center gap-2">
-              <Button type="button" variant="primary" size="sm" onClick={() => downloadCustomerBillPdf(editingBill, DEFAULT_PAYMENT_FOOTER)}>
+              <Button type="button" variant="primary" size="sm" onClick={() => downloadCustomerBillPdf(editingBill, paymentFooter)}>
                 <DownloadSimpleIcon size={16} aria-hidden />
                 Download PDF
               </Button>
@@ -479,7 +529,7 @@ export function BillGenerator({ defaultBureauName = "Preeti Nursing Bureau" }: {
                           type="button"
                           variant="primary"
                           size="sm"
-                          onClick={() => downloadCustomerBillPdf(bill, DEFAULT_PAYMENT_FOOTER)}
+                          onClick={() => downloadCustomerBillPdf(bill, paymentFooter)}
                         >
                           <DownloadSimpleIcon size={15} aria-hidden />
                           PDF

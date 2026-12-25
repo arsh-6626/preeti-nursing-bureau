@@ -71,6 +71,7 @@ export interface PaymentFooterDetails {
   ifsc: string;
   micrCode: string;
   note: string;
+  qrCodeDataUrl?: string;
 }
 
 export const DEFAULT_PAYMENT_FOOTER: PaymentFooterDetails = {
@@ -80,7 +81,7 @@ export const DEFAULT_PAYMENT_FOOTER: PaymentFooterDetails = {
   bankAndBranch: "Punjab National Bank, Rana Pratap Bagh",
   ifsc: "PUNB0061700",
   micrCode: "110024027",
-  note: "Pls send ss when you make payment",
+  note: "Kindly share the payment confirmation screenshot on WhatsApp upon completing the transfer.",
 };
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

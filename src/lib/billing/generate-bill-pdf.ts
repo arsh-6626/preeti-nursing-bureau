@@ -285,7 +285,8 @@ export function buildCustomerBillPdf(
   }
 
   // 5. Payment Footer & Signatory anchored to bottom of A4 page
-  const paymentBoxHeight = bill.paymentMode === "Online" ? 38 : 18;
+  const hasQr = bill.paymentMode === "Online" && Boolean(paymentFooter.qrCodeDataUrl);
+  const paymentBoxHeight = bill.paymentMode === "Online" ? (hasQr ? 44 : 40) : 18;
   const sigBlockHeight = 14;
   const footerStartY = Math.max(
     totalBarY + (bill.notes.length > 0 ? 25 : 18),
@@ -302,6 +303,8 @@ export function buildCustomerBillPdf(
   doc.rect(margin, footerStartY, 1.5, paymentBoxHeight, "F");
 
   if (bill.paymentMode === "Online") {
+    const textMaxWidth = hasQr ? contentWidth - 46 : contentWidth - 12;
+
     doc.setFont("helvetica", "bold");
     doc.setFontSize(9.5);
     doc.setTextColor(...ink);
@@ -310,15 +313,42 @@ export function buildCustomerBillPdf(
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8.8);
     doc.setTextColor(51, 65, 85);
-    doc.text(`UPI (GPay / PhonePe / Paytm): ${paymentFooter.upi}`, margin + 6, footerStartY + 14);
-    doc.text(`Account Holder: ${paymentFooter.accountHolder}`, margin + 6, footerStartY + 20);
-    doc.text(`Account Number: ${paymentFooter.accountNumber}`, margin + 6, footerStartY + 26);
-    doc.text(`Bank & Branch: ${paymentFooter.bankAndBranch}`, margin + 94, footerStartY + 14);
-    doc.text(`IFSC: ${paymentFooter.ifsc}   |   MICR: ${paymentFooter.micrCode}`, margin + 94, footerStartY + 20);
+    doc.text(`UPI (GPay / PhonePe / Paytm): ${paymentFooter.upi}`, margin + 6, footerStartY + 13.5);
+    doc.text(`Account Holder: ${paymentFooter.accountHolder}`, margin + 6, footerStartY + 19);
+    doc.text(`Account Number: ${paymentFooter.accountNumber}`, margin + 6, footerStartY + 24.5);
+
+    if (hasQr) {
+      doc.text(`Bank: ${paymentFooter.bankAndBranch}`, margin + 74, footerStartY + 13.5);
+      doc.text(`IFSC: ${paymentFooter.ifsc}`, margin + 74, footerStartY + 19);
+      doc.text(`MICR: ${paymentFooter.micrCode}`, margin + 74, footerStartY + 24.5);
+
+      // Render uploaded QR code on the right side of the payment card
+      const qrSize = 29;
+      const qrX = pageWidth - margin - qrSize - 5;
+      const qrY = footerStartY + 4;
+      const qrData = paymentFooter.qrCodeDataUrl!;
+      const imgFormat = qrData.startsWith("data:image/jpeg") || qrData.startsWith("data:image/jpg")
+        ? "JPEG"
+        : qrData.startsWith("data:image/webp")
+          ? "WEBP"
+          : "PNG";
+      doc.setFillColor(255, 255, 255);
+      doc.roundedRect(qrX - 1.5, qrY - 1.5, qrSize + 3, qrSize + 3, 1.5, 1.5, "F");
+      doc.addImage(qrData, imgFormat, qrX, qrY, qrSize, qrSize);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.5);
+      doc.setTextColor(...slate);
+      doc.text("Scan to Pay", qrX + qrSize / 2, qrY + qrSize + 5, { align: "center" });
+    } else {
+      doc.text(`Bank & Branch: ${paymentFooter.bankAndBranch}`, margin + 94, footerStartY + 13.5);
+      doc.text(`IFSC: ${paymentFooter.ifsc}   |   MICR: ${paymentFooter.micrCode}`, margin + 94, footerStartY + 19);
+    }
 
     doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.3);
     doc.setTextColor(...accent);
-    doc.text(`Note: ${paymentFooter.note}`, margin + 6, footerStartY + 33);
+    const noteLines = doc.splitTextToSize(`Note: ${paymentFooter.note}`, textMaxWidth);
+    doc.text(noteLines, margin + 6, footerStartY + 32);
   } else {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(9.5);
