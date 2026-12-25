@@ -38,6 +38,7 @@ export function buildCustomerBillPdf(
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const calc = computeBill(bill);
   const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 14;
   const contentWidth = pageWidth - margin * 2;
 
@@ -48,45 +49,50 @@ export function buildCustomerBillPdf(
   const lineGray: [number, number, number] = [214, 222, 230];
   const muted: [number, number, number] = [90, 104, 120];
 
+  // Subtle full-page outer frame
+  doc.setDrawColor(...lineGray);
+  doc.setLineWidth(0.35);
+  doc.rect(margin - 3, 9, contentWidth + 6, pageHeight - 18);
+
   // 1. Header & Billing Info
   doc.setFillColor(...navy);
-  doc.rect(margin, 12, contentWidth, 24, "F");
+  doc.rect(margin, 12, contentWidth, 30, "F");
 
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(16);
-  doc.text(bill.bureauName || "Preeti Nursing Bureau", margin + 5, 22);
+  doc.setFontSize(19);
+  doc.text(bill.bureauName || "Preeti Nursing Bureau", margin + 6, 24);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(9.5);
-  doc.text("Home Nursing & Patient Care Services — Monthly Bill", margin + 5, 29);
+  doc.setFontSize(10);
+  doc.text("Home Nursing & Patient Care Services — Monthly Statement", margin + 6, 33);
 
   // Right-side billing metadata box inside header
-  const metaX = pageWidth - margin - 58;
-  doc.setFontSize(9);
+  const metaX = pageWidth - margin - 60;
+  doc.setFontSize(9.5);
   doc.setFont("helvetica", "bold");
-  doc.text(`Bill No: #${bill.serialNo || "1"}`, metaX, 19);
-  doc.text(`Billing Month: ${bill.billingMonth || "-"}`, metaX, 25);
-  doc.text(`Payment Mode: ${bill.paymentMode}`, metaX, 31);
+  doc.text(`Bill No: #${bill.serialNo || "1"}`, metaX, 20);
+  doc.text(`Billing Month: ${bill.billingMonth || "-"}`, metaX, 27);
+  doc.text(`Payment Mode: ${bill.paymentMode}`, metaX, 34);
 
   // 2. Client Details & 3. Staff / Daily Rates (side-by-side table)
   autoTable(doc, {
-    startY: 40,
+    startY: 48,
     margin: { left: margin, right: margin },
     theme: "grid",
     styles: {
       font: "helvetica",
-      fontSize: 8.5,
-      cellPadding: 2.5,
+      fontSize: 9.5,
+      cellPadding: 4,
       lineColor: lineGray,
-      lineWidth: 0.25,
+      lineWidth: 0.3,
       textColor: [25, 35, 48],
     },
     headStyles: {
       fillColor: mist,
       textColor: navy,
       fontStyle: "bold",
-      fontSize: 9,
+      fontSize: 10,
     },
     columnStyles: {
       0: { cellWidth: contentWidth * 0.5 },
@@ -99,7 +105,7 @@ export function buildCustomerBillPdf(
           `Client Name: ${bill.clientName}`,
           `Address: ${bill.clientAddress || "-"}`,
           `Client Contact: ${bill.clientContact || "-"}`,
-        ].join("\n"),
+        ].join("\n\n"),
         [
           `Primary Staff: ${bill.primaryStaffName || "-"}`,
           `Staff Contact: ${bill.primaryStaffContact || "-"}`,
@@ -112,22 +118,22 @@ export function buildCustomerBillPdf(
   });
 
   // 4. Duty & Attendance Log
-  let y = getLastTableY(doc, 76) + 5;
+  let y = getLastTableY(doc, 96) + 9;
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
+  doc.setFontSize(11);
   doc.setTextColor(...navy);
   doc.text("Duty & Attendance Log", margin, y);
 
   autoTable(doc, {
-    startY: y + 2,
+    startY: y + 3,
     margin: { left: margin, right: margin },
     theme: "grid",
     styles: {
       font: "helvetica",
-      fontSize: 8.5,
-      cellPadding: 2.2,
+      fontSize: 9.5,
+      cellPadding: 3.6,
       lineColor: lineGray,
-      lineWidth: 0.25,
+      lineWidth: 0.3,
       textColor: [25, 35, 48],
     },
     headStyles: {
@@ -136,8 +142,8 @@ export function buildCustomerBillPdf(
       fontStyle: "bold",
     },
     columnStyles: {
-      0: { cellWidth: 38, fontStyle: "bold" },
-      1: { cellWidth: 42 },
+      0: { cellWidth: 40, fontStyle: "bold" },
+      1: { cellWidth: 40 },
       2: { cellWidth: 26 },
       3: { cellWidth: 26 },
       4: { cellWidth: 20, halign: "right" },
@@ -179,22 +185,22 @@ export function buildCustomerBillPdf(
   });
 
   // 5. Billable Line Items
-  y = getLastTableY(doc, 125) + 6;
+  y = getLastTableY(doc, 155) + 9;
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
+  doc.setFontSize(11);
   doc.setTextColor(...navy);
   doc.text("Billable Line Items", margin, y);
 
   autoTable(doc, {
-    startY: y + 2,
+    startY: y + 3,
     margin: { left: margin, right: margin },
     theme: "grid",
     styles: {
       font: "helvetica",
-      fontSize: 8.5,
-      cellPadding: 2.4,
+      fontSize: 9.5,
+      cellPadding: 4,
       lineColor: lineGray,
-      lineWidth: 0.25,
+      lineWidth: 0.3,
       textColor: [25, 35, 48],
     },
     headStyles: {
@@ -235,47 +241,73 @@ export function buildCustomerBillPdf(
       fillColor: teal,
       textColor: [255, 255, 255],
       fontStyle: "bold",
-      fontSize: 9.5,
+      fontSize: 10.5,
     },
   });
 
-  // 6. Payment Footer (Online Bills vs Cash)
-  y = getLastTableY(doc, 185) + 6;
+  // 6. Payment Footer & Signatory anchored to fill the bottom of the A4 page cleanly
+  const afterItemsY = getLastTableY(doc, 215);
+  if (bill.notes.length > 0) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(...muted);
+    doc.text(`Remarks: ${bill.notes.join(" | ")}`, margin, afterItemsY + 7);
+  }
+
+  const paymentBoxHeight = bill.paymentMode === "Online" ? 38 : 20;
+  const signatoryHeight = 16;
+  const footerStartY = Math.max(
+    afterItemsY + (bill.notes.length > 0 ? 12 : 8),
+    pageHeight - 13 - paymentBoxHeight - signatoryHeight - 6,
+  );
+
   if (bill.paymentMode === "Online") {
     doc.setFillColor(...mist);
     doc.setDrawColor(...lineGray);
-    doc.roundedRect(margin, y, contentWidth, 34, 2, 2, "FD");
+    doc.roundedRect(margin, footerStartY, contentWidth, paymentBoxHeight, 2, 2, "FD");
 
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(9.5);
+    doc.setFontSize(10);
     doc.setTextColor(...navy);
-    doc.text("Payment Details (Online Transfer)", margin + 4, y + 6);
+    doc.text("Payment Details (Online Transfer)", margin + 5, footerStartY + 7);
 
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(8.5);
+    doc.setFontSize(9);
     doc.setTextColor(35, 45, 60);
-    doc.text(`UPI (GPay / PhonePe / Paytm): ${paymentFooter.upi}`, margin + 4, y + 12);
-    doc.text(`Account Holder: ${paymentFooter.accountHolder}`, margin + 4, y + 17);
-    doc.text(`Account Number: ${paymentFooter.accountNumber}`, margin + 4, y + 22);
-    doc.text(`Bank & Branch: ${paymentFooter.bankAndBranch}`, margin + 96, y + 12);
-    doc.text(`IFSC: ${paymentFooter.ifsc}   |   MICR: ${paymentFooter.micrCode}`, margin + 96, y + 17);
+    doc.text(`UPI (GPay / PhonePe / Paytm): ${paymentFooter.upi}`, margin + 5, footerStartY + 14);
+    doc.text(`Account Holder: ${paymentFooter.accountHolder}`, margin + 5, footerStartY + 20);
+    doc.text(`Account Number: ${paymentFooter.accountNumber}`, margin + 5, footerStartY + 26);
+    doc.text(`Bank & Branch: ${paymentFooter.bankAndBranch}`, margin + 94, footerStartY + 14);
+    doc.text(`IFSC: ${paymentFooter.ifsc}   |   MICR: ${paymentFooter.micrCode}`, margin + 94, footerStartY + 20);
 
     doc.setFont("helvetica", "bold");
     doc.setTextColor(...teal);
-    doc.text(`Note: ${paymentFooter.note}`, margin + 4, y + 29);
+    doc.text(`Note: ${paymentFooter.note}`, margin + 5, footerStartY + 33);
   } else {
     doc.setFillColor(...mist);
     doc.setDrawColor(...lineGray);
-    doc.roundedRect(margin, y, contentWidth, 14, 2, 2, "FD");
+    doc.roundedRect(margin, footerStartY, contentWidth, paymentBoxHeight, 2, 2, "FD");
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(9);
+    doc.setFontSize(10);
     doc.setTextColor(...navy);
-    doc.text("Payment Mode: Cash", margin + 4, y + 6);
+    doc.text("Payment Mode: Cash", margin + 5, footerStartY + 8);
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(8.5);
+    doc.setFontSize(9);
     doc.setTextColor(...muted);
-    doc.text("Cash payment receipt — thank you for choosing Preeti Nursing Bureau.", margin + 4, y + 11);
+    doc.text("Cash payment receipt — thank you for choosing Preeti Nursing Bureau.", margin + 5, footerStartY + 15);
   }
+
+  // Bottom signatory / billing footer bar
+  const sigY = footerStartY + paymentBoxHeight + 10;
+  doc.setDrawColor(...lineGray);
+  doc.line(margin, sigY, margin + contentWidth, sigY);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(...muted);
+  doc.text("Thank you for trusting Preeti Nursing Bureau with your care.", margin, sigY + 6);
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(...navy);
+  doc.text("Authorized Signatory — Preeti Nursing Bureau", pageWidth - margin, sigY + 6, { align: "right" });
 
   return doc;
 }
