@@ -157,10 +157,29 @@ export function PaymentQrAccountForm() {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setQrDataUrl(reader.result);
+      const rawUrl = typeof reader.result === "string" ? reader.result : "";
+      if (!rawUrl) return;
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 600;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          setQrDataUrl(canvas.toDataURL("image/png"));
+        } else {
+          setQrDataUrl(rawUrl);
+        }
         setFileName(file.name);
-      }
+      };
+      img.onerror = () => {
+        setQrDataUrl(rawUrl);
+        setFileName(file.name);
+      };
+      img.src = rawUrl;
     };
     reader.readAsDataURL(file);
   }
@@ -170,6 +189,10 @@ export function PaymentQrAccountForm() {
       action={createPaymentQrAccountAction}
       className="grid gap-4 sm:grid-cols-2"
       resetOnSuccess
+      onSuccess={() => {
+        setQrDataUrl("");
+        setFileName(null);
+      }}
     >
       <input type="hidden" name="qrImageData" value={qrDataUrl} />
       <TextField

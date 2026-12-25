@@ -330,8 +330,32 @@ export async function saveContentPage(actor: Actor, input: z.input<typeof conten
 // Payment QR accounts
 // ---------------------------------------------------------------------------
 
+async function ensurePaymentQrTable() {
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS "PaymentQrAccount" (
+      "id" UUID NOT NULL,
+      "accountName" TEXT NOT NULL,
+      "upiId" TEXT,
+      "accountHolder" TEXT,
+      "accountNumber" TEXT,
+      "bankAndBranch" TEXT,
+      "ifsc" TEXT,
+      "micrCode" TEXT,
+      "qrImageData" TEXT NOT NULL,
+      "isDefault" BOOLEAN NOT NULL DEFAULT false,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "PaymentQrAccount_pkey" PRIMARY KEY ("id")
+    );
+  `);
+  await db.$executeRawUnsafe(`
+    CREATE UNIQUE INDEX IF NOT EXISTS "PaymentQrAccount_accountName_key" ON "PaymentQrAccount"("accountName");
+  `);
+}
+
 export async function listPaymentQrAccounts(actor: Actor) {
   assertCan(actor, "finance:read");
+  await ensurePaymentQrTable();
   return db.paymentQrAccount.findMany({
     orderBy: [{ isDefault: "desc" }, { accountName: "asc" }],
   });
@@ -339,6 +363,7 @@ export async function listPaymentQrAccounts(actor: Actor) {
 
 export async function createPaymentQrAccount(actor: Actor, input: z.input<typeof paymentQrAccountSchema>) {
   assertCan(actor, "settings:write");
+  await ensurePaymentQrTable();
   const data = paymentQrAccountSchema.parse(input);
   const existing = await db.paymentQrAccount.findUnique({ where: { accountName: data.accountName } });
   if (existing) throw new DomainError("An account with this name already exists.");
@@ -364,6 +389,7 @@ export async function createPaymentQrAccount(actor: Actor, input: z.input<typeof
 
 export async function setDefaultPaymentQrAccount(actor: Actor, id: string) {
   assertCan(actor, "settings:write");
+  await ensurePaymentQrTable();
   const row = await db.paymentQrAccount.findUnique({ where: { id } });
   if (!row) throw new NotFoundError("Payment QR account not found.");
 
@@ -385,6 +411,7 @@ export async function setDefaultPaymentQrAccount(actor: Actor, id: string) {
 
 export async function deletePaymentQrAccount(actor: Actor, id: string) {
   assertCan(actor, "settings:write");
+  await ensurePaymentQrTable();
   const row = await db.paymentQrAccount.findUnique({ where: { id } });
   if (!row) throw new NotFoundError("Payment QR account not found.");
 
