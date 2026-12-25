@@ -56,26 +56,26 @@ export function buildCustomerBillPdf(
   // 1. Clean Invoice Header
   doc.setTextColor(...ink);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(20);
+  doc.setFontSize(25);
   doc.text(bill.bureauName || "Preeti Nursing Bureau", margin, 21);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(9.5);
+  doc.setFontSize(10);
   doc.setTextColor(...slate);
-  doc.text("Home Nursing & Patient Care Services", margin, 27.5);
+  doc.text("Home Nursing & Patient Care Services", margin, 28.5);
 
   // Right-aligned invoice meta
   doc.setFont("helvetica", "bold");
   doc.setFontSize(11);
   doc.setTextColor(...accent);
-  doc.text("MONTHLY BILL", pageWidth - margin, 18, { align: "right" });
+  doc.text("MONTHLY BILL", pageWidth - margin, 17, { align: "right" });
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9.5);
   doc.setTextColor(...ink);
-  doc.text(`Bill No: #${bill.serialNo || "1"}`, pageWidth - margin, 24.5, { align: "right" });
-  doc.text(`Billing Month: ${bill.billingMonth || "-"}`, pageWidth - margin, 30, { align: "right" });
-  doc.text(`Payment Mode: ${bill.paymentMode}`, pageWidth - margin, 35.5, { align: "right" });
+  doc.text(`Bill No: #${bill.serialNo || "1"}`, pageWidth - margin, 23.5, { align: "right" });
+  doc.text(`Billing Month: ${bill.billingMonth || "-"}`, pageWidth - margin, 29, { align: "right" });
+  doc.text(`Payment Mode: ${bill.paymentMode}`, pageWidth - margin, 34.5, { align: "right" });
 
   // Header divider
   doc.setDrawColor(...rule);
