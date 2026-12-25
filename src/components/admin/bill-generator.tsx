@@ -12,7 +12,6 @@ import {
 } from "@/lib/billing/bill-types";
 import { parseCustomerBillsCsv } from "@/lib/billing/csv-parser";
 import { downloadCustomerBillPdf } from "@/lib/billing/generate-bill-pdf";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Notice, Panel } from "@/components/ui/panel";
 import { TableWrap, Td, Th } from "@/components/ui/table";
@@ -26,6 +25,15 @@ const SAMPLE_TSV = `S.No.\tCustomer Name\tPhone Number\tAddress\t@\tTotal Amount
 
 const INPUT_CLASS =
   "h-10 w-full rounded-[var(--radius-control)] border border-line-strong bg-paper px-3 text-sm text-navy-950 focus:border-teal-600 focus:outline-none";
+
+const CELL_INPUT_CLASS =
+  "w-full rounded border border-transparent bg-transparent px-1.5 py-1 text-sm text-navy-950 hover:border-line-strong focus:border-teal-600 focus:bg-paper focus:outline-none";
+
+function addDaysIso(isoDate: string, daysToAdd: number): string {
+  const ms = Date.parse(`${isoDate}T00:00:00Z`);
+  if (!Number.isFinite(ms)) return isoDate;
+  return new Date(ms + daysToAdd * 86_400_000).toISOString().slice(0, 10);
+}
 
 export interface SavedPaymentQrAccount {
   id: string;
@@ -574,15 +582,17 @@ export function BillGenerator({
                 <tr>
                   <Th>Download Bill</Th>
                   <Th>S.No.</Th>
-                  <Th>Customer Name</Th>
-                  <Th>Staff</Th>
+                  <Th>Customer &amp; Contact</Th>
+                  <Th>Staff Name</Th>
                   <Th>Mode</Th>
                   <Th className="text-right">Days</Th>
                   <Th className="text-right">Daily Fee</Th>
+                  <Th className="text-right">Comm/Day</Th>
+                  <Th className="text-right">Adj (₹)</Th>
                   <Th className="text-right">Staff Share</Th>
                   <Th className="text-right">Bureau</Th>
                   <Th className="text-right">Total Payable</Th>
-                  <Th className="text-right">Edit</Th>
+                  <Th className="text-right">More</Th>
                 </tr>
               </thead>
               <tbody>
@@ -601,29 +611,123 @@ export function BillGenerator({
                           PDF
                         </Button>
                       </Td>
-                      <Td className="tabular text-muted">{bill.serialNo}</Td>
-                      <Td>
-                        <div className="font-semibold text-navy-900">{bill.clientName}</div>
-                        <div className="text-xs text-muted">{bill.clientContact || "-"}</div>
+                      <Td className="w-16">
+                        <input
+                          type="text"
+                          aria-label="Serial number"
+                          value={bill.serialNo}
+                          onChange={(e) => updateBill(bill.id, { serialNo: e.target.value })}
+                          className={`${CELL_INPUT_CLASS} tabular text-muted`}
+                        />
+                      </Td>
+                      <Td className="min-w-[200px]">
+                        <input
+                          type="text"
+                          aria-label="Customer name"
+                          value={bill.clientName}
+                          onChange={(e) => updateBill(bill.id, { clientName: e.target.value })}
+                          className={`${CELL_INPUT_CLASS} font-semibold text-navy-900`}
+                        />
+                        <input
+                          type="text"
+                          aria-label="Customer contact"
+                          value={bill.clientContact}
+                          placeholder="Phone number"
+                          onChange={(e) => updateBill(bill.id, { clientContact: e.target.value })}
+                          className={`${CELL_INPUT_CLASS} text-xs text-muted`}
+                        />
+                        <input
+                          type="text"
+                          aria-label="Customer address"
+                          value={bill.clientAddress}
+                          placeholder="Address"
+                          onChange={(e) => updateBill(bill.id, { clientAddress: e.target.value })}
+                          className={`${CELL_INPUT_CLASS} text-xs text-muted`}
+                        />
                         {bill.warnings.length > 0 && (
-                          <div className="mt-1 inline-flex items-center gap-1 text-xs text-amber-700">
+                          <div className="mt-1 inline-flex items-center gap-1 px-1.5 text-xs text-amber-700">
                             <WarningCircleIcon size={13} aria-hidden />
                             {bill.warnings[0]}
                           </div>
                         )}
                       </Td>
-                      <Td>
-                        <div>{bill.primaryStaffName}</div>
-                        {bill.notes.length > 0 && <div className="text-xs text-muted">{bill.notes.join(" · ")}</div>}
+                      <Td className="min-w-[140px]">
+                        <input
+                          type="text"
+                          aria-label="Staff name"
+                          value={bill.primaryStaffName}
+                          onChange={(e) => updateBill(bill.id, { primaryStaffName: e.target.value })}
+                          className={CELL_INPUT_CLASS}
+                        />
+                        {bill.notes.length > 0 && <div className="px-1.5 text-xs text-muted">{bill.notes.join(" · ")}</div>}
                       </Td>
                       <Td>
-                        <Badge tone={bill.paymentMode === "Online" ? "teal" : "amber"}>{bill.paymentMode}</Badge>
+                        <select
+                          aria-label="Payment mode"
+                          value={bill.paymentMode}
+                          onChange={(e) => updateBill(bill.id, { paymentMode: e.target.value as PaymentMode })}
+                          className="h-8 rounded border border-line-strong bg-paper px-2 text-xs font-semibold text-navy-900 focus:border-teal-600 focus:outline-none"
+                        >
+                          <option value="Online">Online</option>
+                          <option value="Cash">Cash</option>
+                        </select>
                       </Td>
-                      <Td className="tabular text-right">{calc.netWorkingDays}</Td>
-                      <Td className="tabular text-right">₹{formatIndianAmount(bill.totalDailyFee, 0)}</Td>
-                      <Td className="tabular text-right">₹{formatIndianAmount(calc.totalStaffShare)}</Td>
-                      <Td className="tabular text-right">₹{formatIndianAmount(calc.bureauCommissionTotal)}</Td>
-                      <Td className="tabular text-right font-semibold text-navy-900">₹{formatIndianAmount(calc.grandTotalPayable)}</Td>
+                      <Td className="w-20">
+                        <input
+                          type="number"
+                          min={0}
+                          aria-label="Net working days"
+                          value={calc.netWorkingDays}
+                          onChange={(e) => {
+                            const days = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                            if (days === 0) {
+                              updateBill(bill.id, { leaveDays: calc.primaryDutyDays });
+                            } else {
+                              updateBill(bill.id, {
+                                primaryEndDate: addDaysIso(bill.primaryStartDate, days - 1),
+                                leaveDays: 0,
+                              });
+                            }
+                          }}
+                          className={`${CELL_INPUT_CLASS} tabular text-right`}
+                        />
+                      </Td>
+                      <Td className="w-24">
+                        <input
+                          type="number"
+                          min={0}
+                          aria-label="Total daily fee"
+                          value={bill.totalDailyFee}
+                          onChange={(e) => updateBill(bill.id, { totalDailyFee: Math.max(0, Number(e.target.value) || 0) })}
+                          className={`${CELL_INPUT_CLASS} tabular text-right`}
+                        />
+                      </Td>
+                      <Td className="w-24">
+                        <input
+                          type="number"
+                          min={0}
+                          aria-label="Bureau commission per day"
+                          value={bill.bureauCommissionPerDay}
+                          onChange={(e) =>
+                            updateBill(bill.id, { bureauCommissionPerDay: Math.max(0, Number(e.target.value) || 0) })
+                          }
+                          className={`${CELL_INPUT_CLASS} tabular text-right`}
+                        />
+                      </Td>
+                      <Td className="w-24">
+                        <input
+                          type="number"
+                          aria-label="Adjustments or advance"
+                          value={bill.adjustments}
+                          onChange={(e) => updateBill(bill.id, { adjustments: Number(e.target.value) || 0 })}
+                          className={`${CELL_INPUT_CLASS} tabular text-right`}
+                        />
+                      </Td>
+                      <Td className="tabular whitespace-nowrap text-right">₹{formatIndianAmount(calc.totalStaffShare)}</Td>
+                      <Td className="tabular whitespace-nowrap text-right">₹{formatIndianAmount(calc.bureauCommissionTotal)}</Td>
+                      <Td className="tabular whitespace-nowrap text-right font-semibold text-navy-900">
+                        ₹{formatIndianAmount(calc.grandTotalPayable)}
+                      </Td>
                       <Td className="text-right">
                         <Button
                           type="button"
@@ -632,7 +736,7 @@ export function BillGenerator({
                           onClick={() => setEditingId((prev) => (prev === bill.id ? null : bill.id))}
                         >
                           <PencilSimpleIcon size={15} aria-hidden />
-                          {editingId === bill.id ? "Close" : "Edit"}
+                          {editingId === bill.id ? "Close" : "More"}
                         </Button>
                       </Td>
                     </tr>
