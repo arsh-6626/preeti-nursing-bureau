@@ -251,57 +251,56 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
       .filter(Boolean);
 
     const parsedRate = parseRateExpression(rateRaw);
-    const csvTotal = parseIndianNumber(totalRaw);
-    const csvStaff = parseIndianNumber(staffAmountRaw);
-    const csvCommission = parseIndianNumber(commissionRaw);
+    const csvTotalRaw = parseIndianNumber(totalRaw);
+    const csvStaffRaw = parseIndianNumber(staffAmountRaw);
+    const csvCommissionRaw = parseIndianNumber(commissionRaw);
+
+    // Blank numeric cells evaluate to 0 (per ONLINE NOV26 sheet rules)
+    const csvTotal = csvTotalRaw ?? 0;
+    const csvStaff = csvStaffRaw ?? 0;
+    const csvCommission = csvCommissionRaw ?? 0;
+    const hasExplicitCommission = csvCommissionRaw !== null;
 
     const warnings: string[] = [];
     const primaryStartDate = defaults.primaryStartDate;
     let primaryEndDate = defaults.primaryEndDate;
+    let leaveDays = 0;
     let totalDailyFee = parsedRate.totalDailyFee ?? 0;
-    let bureauCommissionPerDay = defaults.defaultBureauCommissionPerDay;
+    let bureauCommissionPerDay = 0;
     let adjustments = 0;
 
-    if (totalDailyFee > 0 && csvTotal !== null) {
+    if (csvTotal === 0 && csvStaff === 0 && csvCommission === 0) {
+      // Blank Total/Staff/Commission evaluate to 0
+      leaveDays = defaultDays;
+      warnings.push("Total Amount blank in CSV (evaluated as 0).");
+    } else if (totalDailyFee > 0 && csvTotal > 0) {
       // Check if csvTotal / totalDailyFee gives a clean integer number of days (1..31)
       const exactDays = csvTotal / totalDailyFee;
       const roundedDays = Math.round(exactDays);
       if (Math.abs(exactDays - roundedDays) < 0.001 && roundedDays >= 1 && roundedDays <= 31) {
         primaryEndDate = addDays(primaryStartDate, roundedDays - 1);
-        if (csvCommission !== null) {
-          bureauCommissionPerDay = Math.round((csvCommission / roundedDays) * 100) / 100;
-        } else if (csvStaff !== null) {
-          const impliedCommission = Math.max(0, csvTotal - csvStaff);
-          bureauCommissionPerDay = Math.round((impliedCommission / roundedDays) * 100) / 100;
-        }
+        const totalComm = hasExplicitCommission ? csvCommission : Math.max(0, csvTotal - csvStaff);
+        bureauCommissionPerDay = Math.round((totalComm / roundedDays) * 100) / 100;
+      } else if (csvTotal < totalDailyFee || (csvStaff === 0 && csvCommission === 0)) {
+        // Flat / partial balance (e.g., Vandana ₹600 with @ 700 x 2, Bandita Singhal ₹2,800 with @ 800 x 1)
+        primaryEndDate = primaryStartDate;
+        totalDailyFee = csvTotal;
+        bureauCommissionPerDay = csvCommission;
       } else {
-        // Total doesn't divide evenly by daily rate (e.g. partial payment or custom adjustment)
+        // Total doesn't divide evenly by daily rate (e.g. Bandita Singhal ₹2,800 with @ 800 x 1)
         const activeDays = defaultDays;
-        if (csvTotal < totalDailyFee) {
-          // Flat / small balance (e.g., Vandana ₹600 with @ 700 x 2)
-          primaryEndDate = primaryStartDate;
-          totalDailyFee = csvTotal;
-          bureauCommissionPerDay = csvCommission ?? 0;
-        } else {
-          if (csvCommission !== null) {
-            bureauCommissionPerDay = Math.round((csvCommission / activeDays) * 100) / 100;
-          }
-          const computedBeforeAdj = activeDays * totalDailyFee;
-          adjustments = Math.round((csvTotal - computedBeforeAdj) * 100) / 100;
-        }
+        bureauCommissionPerDay = Math.round((csvCommission / activeDays) * 100) / 100;
+        const computedBeforeAdj = activeDays * totalDailyFee;
+        adjustments = Math.round((csvTotal - computedBeforeAdj) * 100) / 100;
       }
-    } else if (totalDailyFee === 0 && csvTotal !== null) {
+    } else if (totalDailyFee === 0 && csvTotal > 0) {
       // No "@" rate provided, only a Total Amount (e.g. Ashna Aggarwal 2,800.00, Manu Verma 14,700.00)
       primaryEndDate = primaryStartDate; // 1 day flat entry
       totalDailyFee = csvTotal;
-      bureauCommissionPerDay = csvCommission ?? 0;
-      warnings.push("Daily rate (@) missing in CSV; treated as 1-day flat bill.");
-    } else if (totalDailyFee > 0 && csvTotal === null) {
-      // Rate provided, Total Amount missing (e.g. Ankit Gupta)
-      warnings.push("Total Amount missing in CSV; calculated using default period & commission.");
+      bureauCommissionPerDay = csvCommission;
+      warnings.push("Daily rate (@) blank in CSV; treated as 1-day flat bill.");
     } else {
-      bureauCommissionPerDay = 0;
-      warnings.push("Both rate (@) and Total Amount missing in CSV.");
+      warnings.push("Rate (@) and Total Amount blank in CSV (evaluated as 0).");
     }
 
     if (extraNotes.some((n) => /uncertain/i.test(n))) {
@@ -325,7 +324,7 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
       bureauCommissionPerDay,
       leaveStartDate: "",
       leaveEndDate: "",
-      leaveDays: 0,
+      leaveDays,
       replacementStaffName: "",
       replacementStartDate: "",
       replacementEndDate: "",
