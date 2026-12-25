@@ -243,7 +243,16 @@ export function BillGenerator({
         <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
             Bureau Name
-            <input type="text" value={bureauName} onChange={(e) => setBureauName(e.target.value)} className={INPUT_CLASS} />
+            <input
+              type="text"
+              value={bureauName}
+              onChange={(e) => {
+                const nextName = e.target.value;
+                setBureauName(nextName);
+                setBills((prev) => prev.map((b) => ({ ...b, bureauName: nextName.trim() || "Preeti Nursing Bureau" })));
+              }}
+              className={INPUT_CLASS}
+            />
           </label>
           <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
             Default Duty Start Date

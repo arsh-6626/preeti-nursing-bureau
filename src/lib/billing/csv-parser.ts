@@ -271,7 +271,8 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
 
     if (csvTotal === 0 && csvStaff === 0 && csvCommission === 0) {
       // Blank Total/Staff/Commission evaluate to 0
-      leaveDays = defaultDays;
+      primaryEndDate = "";
+      leaveDays = 0;
       warnings.push("Total Amount blank in CSV (evaluated as 0).");
     } else if (totalDailyFee > 0 && csvTotal > 0) {
       // Check if csvTotal / totalDailyFee gives a clean integer number of days (1..31)
