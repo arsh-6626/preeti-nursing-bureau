@@ -213,6 +213,51 @@ export function buildCustomerBillPdf(
   doc.setTextColor(...ink);
   doc.text("BILL SUMMARY", margin, y);
 
+  const billSummaryRows: [string, string, string][] = [];
+  if (bill.staffEntries && bill.staffEntries.length > 1) {
+    // Separate staff amounts by name only (consolidated bureau advance/commission remains combined)
+    const totalEntryGross = bill.staffEntries.reduce((acc, s) => acc + s.grossAmount, 0);
+    let allocated = 0;
+    bill.staffEntries.forEach((entry, idx) => {
+      const isLast = idx === bill.staffEntries!.length - 1;
+      const share = isLast
+        ? Math.round((calc.primaryStaffFees - allocated) * 100) / 100
+        : totalEntryGross > 0
+          ? Math.round((calc.primaryStaffFees * (entry.grossAmount / totalEntryGross)) * 100) / 100
+          : Math.round((calc.primaryStaffFees / bill.staffEntries!.length) * 100) / 100;
+      allocated += share;
+      const detail =
+        entry.days > 0 && entry.rate > 0
+          ? `${entry.days} days @ Rs. ${formatIndianAmount(entry.rate)}/day`
+          : `${calc.netWorkingDays} days`;
+      billSummaryRows.push([`Staff Fees — ${entry.name}`, detail, `Rs. ${formatIndianAmount(share)}`]);
+    });
+  } else {
+    billSummaryRows.push([
+      "Primary Staff Fees",
+      `${calc.netWorkingDays} days x Rs. ${formatIndianAmount(calc.staffDailyRate)}/day`,
+      `Rs. ${formatIndianAmount(calc.primaryStaffFees)}`,
+    ]);
+  }
+
+  billSummaryRows.push(
+    [
+      "Bureau Commission",
+      `(${calc.netWorkingDays} + ${bill.replacementDays}) days x Rs. ${formatIndianAmount(bill.bureauCommissionPerDay)}/day`,
+      `Rs. ${formatIndianAmount(calc.bureauCommissionTotal)}`,
+    ],
+    [
+      "Replacement Charges",
+      `${bill.replacementDays} days x Rs. ${formatIndianAmount(calc.staffDailyRate)}/day`,
+      `Rs. ${formatIndianAmount(calc.replacementCharges)}`,
+    ],
+    [
+      "Adjustments / Advance",
+      bill.adjustments < 0 ? "Advance / Discount applied" : bill.adjustments > 0 ? "Additional balance / charge" : "None",
+      `Rs. ${formatIndianAmount(bill.adjustments)}`,
+    ],
+  );
+
   autoTable(doc, {
     startY: y + 3,
     margin: { left: margin, right: margin },
@@ -239,28 +284,7 @@ export function buildCustomerBillPdf(
       2: { cellWidth: 42, halign: "right", fontStyle: "bold", textColor: ink },
     },
     head: [["Description", "Details", "Amount (INR)"]],
-    body: [
-      [
-        "Primary Staff Fees",
-        `${calc.netWorkingDays} days x Rs. ${formatIndianAmount(calc.staffDailyRate)}/day`,
-        `Rs. ${formatIndianAmount(calc.primaryStaffFees)}`,
-      ],
-      [
-        "Bureau Commission",
-        `(${calc.netWorkingDays} + ${bill.replacementDays}) days x Rs. ${formatIndianAmount(bill.bureauCommissionPerDay)}/day`,
-        `Rs. ${formatIndianAmount(calc.bureauCommissionTotal)}`,
-      ],
-      [
-        "Replacement Charges",
-        `${bill.replacementDays} days x Rs. ${formatIndianAmount(calc.staffDailyRate)}/day`,
-        `Rs. ${formatIndianAmount(calc.replacementCharges)}`,
-      ],
-      [
-        "Adjustments / Advance",
-        bill.adjustments < 0 ? "Advance / Discount applied" : bill.adjustments > 0 ? "Additional balance / charge" : "None",
-        `Rs. ${formatIndianAmount(bill.adjustments)}`,
-      ],
-    ],
+    body: billSummaryRows,
   });
 
   // Highlighted Total Payable Bar

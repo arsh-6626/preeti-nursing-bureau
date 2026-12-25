@@ -43,6 +43,14 @@ export interface BillRecord {
   // Optional per-staff daily rate split (when CSV specifies e.g. "700/600")
   staffRateHints?: number[];
 
+  // Optional staffwise breakdown by name (from Staff Day / Staff Night columns)
+  staffEntries?: {
+    name: string;
+    rate: number;
+    days: number;
+    grossAmount: number;
+  }[];
+
   // Extra metadata / warnings from CSV import
   notes: string[];
   warnings: string[];

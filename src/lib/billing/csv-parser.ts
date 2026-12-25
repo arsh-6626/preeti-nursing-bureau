@@ -147,7 +147,13 @@ interface ColumnMap {
   paymentMode: number;
   dutyType: number;
   staffDay: number;
+  dayRate: number;
+  dayWorkingDays: number;
+  dayGrossAmount: number;
   staffNight: number;
+  nightRate: number;
+  nightWorkingDays: number;
+  nightGrossAmount: number;
   staffName: number;
   maxKnownIndex: number;
 }
@@ -172,11 +178,11 @@ function detectColumns(headerRow: string[]): ColumnMap | null {
   const serialNo = findCol(["sno", "slno", "serial", "#"]);
   const phoneNumber = findCol(["phonenumber", "phone", "contact", "mobile"]);
   const address = findCol(["address", "addr"]);
-  const rate = findCol(["@", "rate", "dailyfee", "totaldailyfee"]);
-  const numDays = findCol(["noofdays", "numberofdays", "dutydays", "primarydays", "days"]);
+  const rate = findCol(["@", "rate", "dailyfee", "totaldailyfee"], ["day", "night"]);
+  const numDays = findCol(["noofdays", "numberofdays", "dutydays", "primarydays", "days"], ["working", "night", "leave"]);
   const numLeaves = findCol(["noofleaves", "numberofleaves", "leaves", "daysoff", "leavedays"]);
-  const totalAmount = findCol(["totalamount", "total"], ["payabletobureau"]);
-  const advanceByClient = findCol(["advancebyclient", "clientadvance", "advance"], ["preeti", "bureau"]);
+  const totalAmount = findCol(["totalamount", "total"], ["payabletobureau", "payabletostaff", "staff", "advance", "gross"]);
+  const advanceByClient = findCol(["advancebyclient", "clientadvance"], ["preeti", "bureau", "day", "night"]);
   const commission = findCol([
     "totalamountpayabletobureau",
     "payabletobureau",
@@ -187,13 +193,19 @@ function detectColumns(headerRow: string[]): ColumnMap | null {
   ]);
   const payableAmount = findCol(["payableamount", "netpayable"], ["bureau", "staff"]);
   const staffAmount = findCol(
-    ["totalamountpayabletostaff", "payabletostaff", "staffamount", "stafffees", "staffshare", "staff"],
-    ["staffname", "staffday", "staffnight"],
+    ["totalstaffamount", "totalamountpayabletostaff", "payabletostaff", "staffamount", "stafffees", "staffshare", "staff"],
+    ["staffname", "staffday", "staffnight", "daystaff", "nightstaff"],
   );
   const paymentMode = findCol(["modeofpayment", "paymentmode", "mode"]);
   const dutyType = findCol(["dutytype", "shifttype"]);
   const staffDay = findCol(["staffday", "daystaff"]);
+  const dayRate = findCol(["dayrate"]);
+  const dayWorkingDays = findCol(["dayworkingdays"]);
+  const dayGrossAmount = findCol(["daygrossamount"]);
   const staffNight = findCol(["staffnight", "nightstaff"]);
+  const nightRate = findCol(["nightrate"]);
+  const nightWorkingDays = findCol(["nightworkingdays"]);
+  const nightGrossAmount = findCol(["nightgrossamount"]);
   const staffName = findCol(["staffname", "caregiver", "primarystaff"]);
 
   const indices = [
@@ -212,7 +224,13 @@ function detectColumns(headerRow: string[]): ColumnMap | null {
     paymentMode,
     dutyType,
     staffDay,
+    dayRate,
+    dayWorkingDays,
+    dayGrossAmount,
     staffNight,
+    nightRate,
+    nightWorkingDays,
+    nightGrossAmount,
     staffName,
   ].filter((i) => i >= 0);
 
@@ -232,7 +250,13 @@ function detectColumns(headerRow: string[]): ColumnMap | null {
     paymentMode,
     dutyType,
     staffDay,
+    dayRate,
+    dayWorkingDays,
+    dayGrossAmount,
     staffNight,
+    nightRate,
+    nightWorkingDays,
+    nightGrossAmount,
     staffName,
     maxKnownIndex: indices.length > 0 ? Math.max(...indices) : 0,
   };
@@ -283,7 +307,13 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
     paymentMode: 8,
     dutyType: -1,
     staffDay: -1,
+    dayRate: -1,
+    dayWorkingDays: -1,
+    dayGrossAmount: -1,
     staffNight: -1,
+    nightRate: -1,
+    nightWorkingDays: -1,
+    nightGrossAmount: -1,
     staffName: 9,
     maxKnownIndex: 9,
   };
@@ -323,6 +353,24 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
     const staffDayRaw = map.staffDay >= 0 ? (row[map.staffDay] ?? "").trim() : "";
     const staffNightRaw = map.staffNight >= 0 ? (row[map.staffNight] ?? "").trim() : "";
     const staffNameCol = map.staffName >= 0 ? (row[map.staffName] ?? "").trim() : "";
+
+    const staffEntries: { name: string; rate: number; days: number; grossAmount: number }[] = [];
+    if (staffDayRaw) {
+      staffEntries.push({
+        name: staffDayRaw,
+        rate: parseIndianNumber(map.dayRate >= 0 ? row[map.dayRate] : "") ?? 0,
+        days: parseIndianNumber(map.dayWorkingDays >= 0 ? row[map.dayWorkingDays] : "") ?? 0,
+        grossAmount: parseIndianNumber(map.dayGrossAmount >= 0 ? row[map.dayGrossAmount] : "") ?? 0,
+      });
+    }
+    if (staffNightRaw) {
+      staffEntries.push({
+        name: staffNightRaw,
+        rate: parseIndianNumber(map.nightRate >= 0 ? row[map.nightRate] : "") ?? 0,
+        days: parseIndianNumber(map.nightWorkingDays >= 0 ? row[map.nightWorkingDays] : "") ?? 0,
+        grossAmount: parseIndianNumber(map.nightGrossAmount >= 0 ? row[map.nightGrossAmount] : "") ?? 0,
+      });
+    }
 
     const combinedDayNight = [staffDayRaw, staffNightRaw].filter(Boolean).join(" / ");
     const staffName = combinedDayNight || staffNameCol;
@@ -439,6 +487,7 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
       replacementDays: 0,
       adjustments,
       staffRateHints: parsedRate.rateHints.length > 0 ? parsedRate.rateHints : undefined,
+      staffEntries: staffEntries.length > 0 ? staffEntries : undefined,
       notes: extraNotes,
       warnings,
     });
