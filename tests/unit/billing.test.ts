@@ -143,16 +143,48 @@ describe("35-column structured CSV/TSV billing format", () => {
     expect(singleCalc.bureauAdvances).toBe(500);
     expect(singleCalc.totalPayableByBureau).toBe(3000);
 
-    // Row 3: 24 hr -> 24hr
+    // Row 3: 24 hr -> 24hr (day staff works 24 hrs, no night staff)
     const fullBill = result.bills[2];
     expect(fullBill.dutyType).toBe("24hr");
+    expect(fullBill.dayAccount).toBeDefined();
+    expect(fullBill.nightAccount).toBeUndefined();
     const fullCalc = computeBill(fullBill);
     expect(fullCalc.totalDueAmount).toBe(30000);
     expect(fullCalc.balance).toBe(30000);
     expect(fullCalc.payableToDayStaff).toBe(25000);
+    expect(fullCalc.payableToNightStaff).toBe(0);
     expect(fullCalc.bureauCommission).toBe(3000);
     expect(fullCalc.bureauAdvances).toBe(2000);
     expect(fullCalc.totalPayableByBureau).toBe(5000);
+  });
+
+  it("handles 12 hr single with only night staff filled", () => {
+    const nightOnlyTsv = [
+      "S.No.\tCustomer Name\tAddress\tPhone Number\tDuty Type\tMode of Payment\t@ Staff Day\t@ Comm. Day\t@ Day Total\t@ Staff Night\t@ Comm. Night\t@ Night Total\tDay Duties\tNight Duties\tDay Gross\tNight Gross\tClient Gross\tClient Advances\tNet Payable (Client)\tDay Commission\tNight Commission\tTotal Commission\tBureau Advances\tPayable to Bureau\tPayable to Staff\tStaff Name (Day)\tDay Gross Pay\tDay Adv (Client)\tDay Adv (Bureau)\tDay Staff Net\tStaff Name (Night)\tNight Gross Pay\tNight Adv (Client)\tNight Adv (Bureau)\tNight Staff Net",
+      "4\tN\tLMN\t999\t12 hr single\tOnline\t₹0\t₹0\t₹0\t₹600\t₹100\t₹700\t0\t20\t₹0\t₹14,000\t₹14,000\t₹1,000\t₹13,000\t₹0\t₹2,000\t₹2,000\t₹500\t₹2,500\t₹10,500\t\t₹0\t₹0\t₹0\t₹0\tKLM\t₹12,000\t₹1,000\t₹500\t₹10,500",
+    ].join("\n");
+
+    const result = parseCustomerBillsCsv(nightOnlyTsv, {
+      bureauName: "Preeti Nursing Bureau",
+      primaryStartDate: "2026-12-01",
+      primaryEndDate: "2026-12-30",
+      defaultBureauCommissionPerDay: 100,
+    });
+
+    expect(result.bills).toHaveLength(1);
+    const bill = result.bills[0];
+    expect(bill.dutyType).toBe("12hr");
+    expect(bill.dayAccount).toBeUndefined();
+    expect(bill.nightAccount?.staffName).toBe("KLM");
+    const calc = computeBill(bill);
+    expect(calc.totalDueAmount).toBe(14000);
+    expect(calc.advancesPaidByClient).toBe(1000);
+    expect(calc.balance).toBe(13000);
+    expect(calc.payableToDayStaff).toBe(0);
+    expect(calc.payableToNightStaff).toBe(10500);
+    expect(calc.bureauCommission).toBe(2000);
+    expect(calc.bureauAdvances).toBe(500);
+    expect(calc.totalPayableByBureau).toBe(2500);
   });
 
   it("generates distinct PDFs for 12hr x1, 12hr x2, and 24hr bills", () => {
@@ -166,5 +198,48 @@ describe("35-column structured CSV/TSV billing format", () => {
       const pdfBytes = buildCustomerBillPdf(bill).output("arraybuffer");
       expect(pdfBytes.byteLength).toBeGreaterThan(1000);
     }
+  });
+
+  it("parses exported CSV with title row, blank padding rows, leading empty column, and TOTAL row", () => {
+    const exportedCsv = [
+      ",PAYMENT COLLECTION LEDGER — ONLINE DEC26,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+      ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+      ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+      ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+      ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+      ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+      ",CLIENT,,,CONTACT & DUTY INFO,,,DAILY RATES (@),,,,,,ATTENDANCE,,CLIENT ACCOUNT,,,,,BUREAU ACCOUNT,,,,,,DAY STAFF ACCOUNT,,,,,NIGHT STAFF ACCOUNT,,,,",
+      ",S.No.,Customer Name,Address,Phone Number,Duty Type,Mode of Payment,@ Staff Day,@ Comm. Day,@ Day Total,@ Staff Night,@ Comm. Night,@ Night Total,Day Duties,Night Duties,Day Gross,Night Gross,Client Gross,Client Advances,Net Payable (Client),Day Commission,Night Commission,Total Commission,Bureau Advances,Payable to Bureau,Payable to Staff,Staff Name (Day),Day Gross Pay,Day Adv (Client),Day Adv (Bureau),Day Staff Net,Staff Name (Night),Night Gross Pay,Night Adv (Client),Night Adv (Bureau),Night Staff Net",
+      ',1,X,XYZ,123,12 hr double,Online,₹500,₹100,₹600,₹600,₹100,₹700,30,22,"₹18,000","₹15,400","₹33,400","₹1,500","₹31,900","₹3,000","₹2,200","₹5,200","₹5,000","₹10,200","₹21,700",MNO,"₹15,000","₹1,000","₹5,000","₹9,000",PQR,"₹13,200",₹500,₹0,"₹12,700"',
+      ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+      ',TOTAL,,,,,,,,,,,,,,"₹18,000","₹15,400","₹33,400","₹1,500","₹31,900","₹3,000","₹2,200","₹5,200","₹5,000","₹10,200","₹21,700",,"₹15,000","₹1,000","₹5,000","₹9,000",,"₹13,200",₹500,₹0,"₹12,700"',
+    ].join("\n");
+
+    const result = parseCustomerBillsCsv(exportedCsv, {
+      bureauName: "Preeti Nursing Bureau",
+      primaryStartDate: "2026-12-01",
+      primaryEndDate: "2026-12-30",
+      defaultBureauCommissionPerDay: 100,
+    });
+
+    expect(result.delimiter).toBe("comma");
+    expect(result.bills).toHaveLength(1);
+    const bill = result.bills[0];
+    expect(bill.serialNo).toBe("1");
+    expect(bill.clientName).toBe("X");
+    expect(bill.clientAddress).toBe("XYZ");
+    expect(bill.clientContact).toBe("123");
+    expect(bill.dutyType).toBe("12hr_day_night");
+    expect(bill.paymentMode).toBe("Online");
+
+    const calc = computeBill(bill);
+    expect(calc.totalDueAmount).toBe(33400);
+    expect(calc.advancesPaidByClient).toBe(1500);
+    expect(calc.balance).toBe(31900);
+    expect(calc.payableToDayStaff).toBe(9000);
+    expect(calc.payableToNightStaff).toBe(12700);
+    expect(calc.bureauCommission).toBe(5200);
+    expect(calc.bureauAdvances).toBe(5000);
+    expect(calc.totalPayableByBureau).toBe(10200);
   });
 });

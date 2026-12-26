@@ -222,28 +222,54 @@ export function buildCustomerBillPdf(
 
   if (isStructured) {
     const dutyRows: string[][] = [];
-    if (bill.dayAccount) {
-      const d = bill.dayAccount;
+    const activeSingleShift =
+      bill.dutyType === "24hr"
+        ? bill.dayAccount ?? bill.nightAccount
+        : bill.dayAccount ?? bill.nightAccount;
+
+    if (isDualShift) {
+      if (bill.dayAccount) {
+        const d = bill.dayAccount;
+        dutyRows.push([
+          "Day Shift (12 hrs)",
+          d.staffName || "-",
+          String(calc.dayDuties),
+          rs(d.staffDailyRate),
+          rs(d.commissionDailyRate),
+          rs(d.totalDailyRate || d.staffDailyRate + d.commissionDailyRate),
+          rs(calc.dayGross),
+        ]);
+      }
+      if (bill.nightAccount) {
+        const n = bill.nightAccount;
+        dutyRows.push([
+          "Night Shift (12 hrs)",
+          n.staffName || "-",
+          String(calc.nightDuties),
+          rs(n.staffDailyRate),
+          rs(n.commissionDailyRate),
+          rs(n.totalDailyRate || n.staffDailyRate + n.commissionDailyRate),
+          rs(calc.nightGross),
+        ]);
+      }
+    } else if (activeSingleShift) {
+      const isNightOnly = bill.dutyType === "12hr" && !bill.dayAccount && Boolean(bill.nightAccount);
+      const shiftTitle =
+        bill.dutyType === "24hr"
+          ? "24 hrs Duty"
+          : isNightOnly
+            ? "Night Shift (12 hrs)"
+            : "Day Shift (12 hrs)";
+      const dutiesCount = isNightOnly ? calc.nightDuties : calc.dayDuties;
+      const shiftGross = isNightOnly ? calc.nightGross : calc.dayGross;
       dutyRows.push([
-        bill.dutyType === "24hr" ? "24 hrs Duty" : "Day Shift (12 hrs)",
-        d.staffName || "-",
-        String(calc.dayDuties),
-        rs(d.staffDailyRate),
-        rs(d.commissionDailyRate),
-        rs(d.totalDailyRate || d.staffDailyRate + d.commissionDailyRate),
-        rs(calc.dayGross),
-      ]);
-    }
-    if (bill.nightAccount) {
-      const n = bill.nightAccount;
-      dutyRows.push([
-        "Night Shift (12 hrs)",
-        n.staffName || "-",
-        String(calc.nightDuties),
-        rs(n.staffDailyRate),
-        rs(n.commissionDailyRate),
-        rs(n.totalDailyRate || n.staffDailyRate + n.commissionDailyRate),
-        rs(calc.nightGross),
+        shiftTitle,
+        activeSingleShift.staffName || "-",
+        String(dutiesCount),
+        rs(activeSingleShift.staffDailyRate),
+        rs(activeSingleShift.commissionDailyRate),
+        rs(activeSingleShift.totalDailyRate || activeSingleShift.staffDailyRate + activeSingleShift.commissionDailyRate),
+        rs(shiftGross),
       ]);
     }
 
@@ -289,8 +315,8 @@ export function buildCustomerBillPdf(
       },
     });
 
-    // For 12 hrs x 2 (dual shift), show separate Day & Night Staff Account breakdown
-    if (isDualShift || (bill.dayAccount && bill.nightAccount)) {
+    // Double-staff bill (12 hrs × 2) includes separate Day & Night Staff Account Breakdown
+    if (isDualShift) {
       y = getLastTableY(doc, 110) + 6.5;
       doc.setFont("helvetica", "bold");
       doc.setFontSize(9.5);
@@ -447,7 +473,9 @@ export function buildCustomerBillPdf(
     });
   }
 
-  // 4. Final Bill Summary — exact 8 items requested
+  // 4. Final Bill Summary
+  // - Double staff bill (12 hr double): separate Payable to Day Staff & Payable to Night Staff
+  // - Single staff bill (24 hr / 12 hr single): single staff line for whoever is working
   y = getLastTableY(doc, 130) + 7.5;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9.5);
@@ -456,6 +484,7 @@ export function buildCustomerBillPdf(
 
   const dayStaffLabel = bill.dayAccount?.staffName ? ` (${bill.dayAccount.staffName})` : "";
   const nightStaffLabel = bill.nightAccount?.staffName ? ` (${bill.nightAccount.staffName})` : "";
+  const isNightOnlySingle = !isDualShift && bill.dutyType === "12hr" && !bill.dayAccount && Boolean(bill.nightAccount);
 
   const billSummaryRows: [string, string, string][] = [
     [
@@ -479,16 +508,40 @@ export function buildCustomerBillPdf(
       "Total Due Amount - Advances Paid by Client",
       rs(calc.balance),
     ],
-    [
-      `Payable to Day Staff${dayStaffLabel}`,
-      isStructured ? `Gross ${rs(calc.dayStaffGrossPay)} - Client Adv ${rs(calc.dayAdvClient)} - Bureau Adv ${rs(calc.dayAdvBureau)}` : "Staff share",
-      rs(calc.payableToDayStaff),
-    ],
-    [
+  ];
+
+  if (isDualShift) {
+    billSummaryRows.push(
+      [
+        `Payable to Day Staff${dayStaffLabel}`,
+        isStructured ? `Gross ${rs(calc.dayStaffGrossPay)} - Client Adv ${rs(calc.dayAdvClient)} - Bureau Adv ${rs(calc.dayAdvBureau)}` : "Day staff share",
+        rs(calc.payableToDayStaff),
+      ],
+      [
+        `Payable to Night Staff${nightStaffLabel}`,
+        isStructured ? `Gross ${rs(calc.nightStaffGrossPay)} - Client Adv ${rs(calc.nightAdvClient)} - Bureau Adv ${rs(calc.nightAdvBureau)}` : "Night staff share",
+        rs(calc.payableToNightStaff),
+      ],
+    );
+  } else if (isNightOnlySingle) {
+    billSummaryRows.push([
       `Payable to Night Staff${nightStaffLabel}`,
-      isStructured ? `Gross ${rs(calc.nightStaffGrossPay)} - Client Adv ${rs(calc.nightAdvClient)} - Bureau Adv ${rs(calc.nightAdvBureau)}` : "Night shift staff share",
+      isStructured
+        ? `Gross ${rs(calc.nightStaffGrossPay)} - Client Adv ${rs(calc.nightAdvClient)} - Bureau Adv ${rs(calc.nightAdvBureau)}`
+        : "Staff share",
       rs(calc.payableToNightStaff),
-    ],
+    ]);
+  } else {
+    billSummaryRows.push([
+      `Payable to ${bill.dutyType === "24hr" ? "Staff" : "Day Staff"}${dayStaffLabel || (bill.primaryStaffName ? ` (${bill.primaryStaffName})` : "")}`,
+      isStructured
+        ? `Gross ${rs(calc.dayStaffGrossPay)} - Client Adv ${rs(calc.dayAdvClient)} - Bureau Adv ${rs(calc.dayAdvBureau)}`
+        : "Staff share",
+      rs(calc.payableToDayStaff),
+    ]);
+  }
+
+  billSummaryRows.push(
     [
       "Bureau Commission",
       isDualShift
@@ -510,7 +563,9 @@ export function buildCustomerBillPdf(
       "Bureau Commission + Bureau Advances",
       rs(calc.totalPayableByBureau),
     ],
-  ];
+  );
+
+  const lastRowIndex = billSummaryRows.length - 1;
 
   autoTable(doc, {
     startY: y + 2.5,
@@ -540,7 +595,7 @@ export function buildCustomerBillPdf(
     head: [["Summary Item", "Details", "Amount (INR)"]],
     body: billSummaryRows,
     didParseCell(hookData) {
-      if (hookData.section === "body" && (hookData.row.index === 2 || hookData.row.index === 7)) {
+      if (hookData.section === "body" && (hookData.row.index === 2 || hookData.row.index === lastRowIndex)) {
         hookData.cell.styles.fillColor = template.tintBg;
         hookData.cell.styles.textColor = accent;
         hookData.cell.styles.fontStyle = "bold";

@@ -455,7 +455,7 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
 
   let headerIdx = -1;
   let cols: ColumnMap | null = null;
-  for (let i = 0; i < Math.min(rows.length, 10); i++) {
+  for (let i = 0; i < Math.min(rows.length, 30); i++) {
     const detected = detectColumns(rows[i]);
     if (detected) {
       headerIdx = i;
@@ -622,33 +622,60 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
         : undefined;
 
       const dutyType = parseDutyType(dutyTypeRaw, hasDay && hasNight);
+
+      // Enforce staff account rules per duty type:
+      // - 24hr: day staff works 24 hrs, no night staff
+      // - 12hr (single): whoever is filled is working
+      // - 12hr_day_night (double): both day and night staff
+      let activeDayAccount = dayAccount;
+      let activeNightAccount = nightAccount;
+      if (dutyType === "24hr") {
+        activeNightAccount = undefined;
+      } else if (dutyType === "12hr" && activeDayAccount && activeNightAccount) {
+        const dayHasActivity = activeDayAccount.duties > 0 || activeDayAccount.grossAmount > 0 || Boolean(activeDayAccount.staffName);
+        if (dayHasActivity) {
+          activeNightAccount = undefined;
+        } else {
+          activeDayAccount = undefined;
+        }
+      }
+
       const staffEntries: { name: string; rate: number; days: number; grossAmount: number }[] = [];
-      if (dayAccount) {
+      if (activeDayAccount) {
         staffEntries.push({
-          name: dayAccount.staffName || "Day Staff",
-          rate: dayAccount.totalDailyRate,
-          days: dayAccount.duties,
-          grossAmount: dayAccount.grossAmount,
+          name: activeDayAccount.staffName || "Day Staff",
+          rate: activeDayAccount.totalDailyRate,
+          days: activeDayAccount.duties,
+          grossAmount: activeDayAccount.grossAmount,
         });
       }
-      if (nightAccount) {
+      if (activeNightAccount) {
         staffEntries.push({
-          name: nightAccount.staffName || "Night Staff",
-          rate: nightAccount.totalDailyRate,
-          days: nightAccount.duties,
-          grossAmount: nightAccount.grossAmount,
+          name: activeNightAccount.staffName || "Night Staff",
+          rate: activeNightAccount.totalDailyRate,
+          days: activeNightAccount.duties,
+          grossAmount: activeNightAccount.grossAmount,
         });
       }
 
-      const staffNameCombined = [dayAccount?.staffName, nightAccount?.staffName].filter(Boolean).join(" / ");
-      const maxDuties = Math.max(dDuties, nDuties, 0);
+      const staffNameCombined = [activeDayAccount?.staffName, activeNightAccount?.staffName].filter(Boolean).join(" / ");
+      const maxDuties = Math.max(activeDayAccount?.duties ?? 0, activeNightAccount?.duties ?? 0, 0);
       const primaryStartDate = defaults.primaryStartDate;
       const primaryEndDate = maxDuties > 0 ? addDays(primaryStartDate, maxDuties - 1) : defaults.primaryEndDate;
 
       const warnings: string[] = [];
-      if (!hasDay && !hasNight) {
+      if (!activeDayAccount && !activeNightAccount) {
         warnings.push("No day or night duty values found in CSV row.");
       }
+
+      const effClientAdv =
+        activeDayAccount || activeNightAccount
+          ? (activeDayAccount?.clientAdvance ?? 0) + (activeNightAccount?.clientAdvance ?? 0) || csvClientAdv
+          : csvClientAdv;
+      const effBureauAdv =
+        activeDayAccount || activeNightAccount
+          ? (activeDayAccount?.bureauAdvance ?? 0) + (activeNightAccount?.bureauAdvance ?? 0) || csvBureauAdv
+          : csvBureauAdv;
 
       bills.push({
         id: `bill-${r}-${bills.length + 1}`,
@@ -664,8 +691,14 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
         dutyType,
         primaryStaffName: staffNameCombined || "Assigned Staff",
         primaryStaffContact: "",
-        totalDailyFee: dutyType === "12hr_day_night" ? dTotalRate + nTotalRate : dTotalRate || nTotalRate,
-        bureauCommissionPerDay: dutyType === "12hr_day_night" ? dCommRate + nCommRate : dCommRate || nCommRate,
+        totalDailyFee:
+          dutyType === "12hr_day_night"
+            ? (activeDayAccount?.totalDailyRate ?? 0) + (activeNightAccount?.totalDailyRate ?? 0)
+            : activeDayAccount?.totalDailyRate || activeNightAccount?.totalDailyRate || 0,
+        bureauCommissionPerDay:
+          dutyType === "12hr_day_night"
+            ? (activeDayAccount?.commissionDailyRate ?? 0) + (activeNightAccount?.commissionDailyRate ?? 0)
+            : activeDayAccount?.commissionDailyRate || activeNightAccount?.commissionDailyRate || 0,
         leaveStartDate: "",
         leaveEndDate: "",
         leaveDays: 0,
@@ -673,11 +706,11 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
         replacementStartDate: "",
         replacementEndDate: "",
         replacementDays: 0,
-        adjustments: csvClientAdv > 0 ? -Math.abs(csvClientAdv) : 0,
-        dayAccount,
-        nightAccount,
-        clientAdvances: csvClientAdv,
-        bureauAdvances: csvBureauAdv,
+        adjustments: effClientAdv > 0 ? -Math.abs(effClientAdv) : 0,
+        dayAccount: activeDayAccount,
+        nightAccount: activeNightAccount,
+        clientAdvances: effClientAdv,
+        bureauAdvances: effBureauAdv,
         staffEntries: staffEntries.length > 0 ? staffEntries : undefined,
         notes: extraNotes,
         warnings,
