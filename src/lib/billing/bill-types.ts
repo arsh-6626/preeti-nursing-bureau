@@ -32,7 +32,9 @@ export interface BillRecord {
   id: string;
   serialNo: string;
   bureauName: string;
+  // Payment mode & per-bill account name (matched against saved QR/bank accounts)
   paymentMode: PaymentMode;
+  accountName?: string;
   primaryStartDate: string; // YYYY-MM-DD
   primaryEndDate: string; // YYYY-MM-DD
   billingMonth: string; // e.g. "Dec 2026"
@@ -143,6 +145,55 @@ export const DEFAULT_PAYMENT_FOOTER: PaymentFooterDetails = {
   micrCode: "110024027",
   note: "Kindly share the payment confirmation screenshot on WhatsApp upon completing the transfer.",
 };
+
+export interface PaymentAccountOption {
+  id: string;
+  accountName: string;
+  upiId: string | null;
+  accountHolder: string | null;
+  accountNumber: string | null;
+  bankAndBranch: string | null;
+  ifsc: string | null;
+  micrCode: string | null;
+  qrImageData: string;
+  isDefault?: boolean;
+}
+
+/** Finds a saved payment account matching the CSV account name (case-insensitive exact, then partial). */
+export function matchPaymentAccount(
+  accountName: string | undefined,
+  accounts: PaymentAccountOption[],
+): PaymentAccountOption | null {
+  const query = accountName?.trim().toLowerCase() ?? "";
+  if (!query || accounts.length === 0) return null;
+  const exact = accounts.find((a) => a.accountName.trim().toLowerCase() === query);
+  if (exact) return exact;
+  return accounts.find((a) => {
+    const name = a.accountName.trim().toLowerCase();
+    return name.includes(query) || query.includes(name);
+  }) ?? null;
+}
+
+/** Resolves the payment footer details for a specific bill using its accountName column. */
+export function resolvePaymentFooterForBill(
+  bill: Pick<BillRecord, "accountName">,
+  accounts: PaymentAccountOption[],
+  fallback: PaymentFooterDetails = DEFAULT_PAYMENT_FOOTER,
+): PaymentFooterDetails {
+  const matched = matchPaymentAccount(bill.accountName, accounts);
+  if (!matched) return fallback;
+  return {
+    ...DEFAULT_PAYMENT_FOOTER,
+    upi: matched.upiId || fallback.upi,
+    accountHolder: matched.accountHolder || fallback.accountHolder,
+    accountNumber: matched.accountNumber || fallback.accountNumber,
+    bankAndBranch: matched.bankAndBranch || fallback.bankAndBranch,
+    ifsc: matched.ifsc || fallback.ifsc,
+    micrCode: matched.micrCode || fallback.micrCode,
+    note: fallback.note,
+    qrCodeDataUrl: matched.qrImageData || undefined,
+  };
+}
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 

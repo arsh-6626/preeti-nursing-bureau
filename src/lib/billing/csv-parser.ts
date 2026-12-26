@@ -152,6 +152,7 @@ interface ColumnMap {
   payableAmount: number;
   staffAmount: number;
   paymentMode: number;
+  accountName: number;
   dutyType: number;
   staffDay: number;
   dayRate: number;
@@ -227,6 +228,10 @@ function detectColumns(headerRow: string[]): ColumnMap | null {
   const phoneNumber = findCol(["phonenumber", "phone", "contact", "mobile"]);
   const address = findCol(["address", "addr"]);
   const paymentMode = findCol(["modeofpayment", "paymentmode", "mode"]);
+  const accountName = findCol(
+    ["accountname", "paymentaccount", "bankaccount", "qraccount", "account"],
+    ["client", "bureau", "staff", "day", "night", "holder", "number"],
+  );
   const dutyType = findCol(["dutytype", "shifttype"]);
 
   // New 35-column structured account headers
@@ -320,6 +325,7 @@ function detectColumns(headerRow: string[]): ColumnMap | null {
     payableAmount,
     staffAmount,
     paymentMode,
+    accountName,
     dutyType,
     staffDay,
     dayRate,
@@ -378,6 +384,7 @@ function detectColumns(headerRow: string[]): ColumnMap | null {
     payableAmount,
     staffAmount,
     paymentMode,
+    accountName,
     dutyType,
     staffDay,
     dayRate,
@@ -480,6 +487,7 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
     payableAmount: -1,
     staffAmount: 6,
     paymentMode: 8,
+    accountName: -1,
     dutyType: -1,
     staffDay: -1,
     dayRate: -1,
@@ -546,6 +554,7 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
     const phone = map.phoneNumber >= 0 ? (row[map.phoneNumber] ?? "").trim() : "";
     const address = map.address >= 0 ? (row[map.address] ?? "").trim() : "";
     const modeRaw = map.paymentMode >= 0 ? row[map.paymentMode] : "";
+    const accountNameRaw = map.accountName >= 0 ? (row[map.accountName] ?? "").trim() : "";
     const dutyTypeRaw = map.dutyType >= 0 ? (row[map.dutyType] ?? "").trim() : "";
 
     const extraNotes = [
@@ -682,6 +691,7 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
         serialNo: serialRaw || String(bills.length + 1),
         bureauName: defaults.bureauName,
         paymentMode: parsePaymentMode(modeRaw),
+        accountName: accountNameRaw || undefined,
         primaryStartDate,
         primaryEndDate,
         billingMonth: deriveBillingMonth(primaryStartDate),

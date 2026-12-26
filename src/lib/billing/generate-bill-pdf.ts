@@ -626,9 +626,9 @@ export function buildCustomerBillPdf(
     doc.text(`Remarks: ${bill.notes.join(" | ")}`, margin, totalBarY + 18);
   }
 
-  // 5. Payment Footer & Signatory anchored to bottom of A4 page
-  const hasQr = bill.paymentMode === "Online" && Boolean(paymentFooter.qrCodeDataUrl);
-  const paymentBoxHeight = bill.paymentMode === "Online" ? (hasQr ? 44 : 38) : 18;
+  // 5. Payment Footer & Signatory anchored to bottom of A4 page (unified layout for Cash & Online)
+  const hasQr = Boolean(paymentFooter.qrCodeDataUrl);
+  const paymentBoxHeight = hasQr ? 44 : 38;
   const sigBlockHeight = 13;
   const footerStartY = Math.max(
     totalBarY + (bill.notes.length > 0 ? 22 : 17),
@@ -643,62 +643,51 @@ export function buildCustomerBillPdf(
   doc.setFillColor(...accent);
   doc.rect(margin, footerStartY, 1.8, paymentBoxHeight, "F");
 
-  if (bill.paymentMode === "Online") {
-    const textMaxWidth = hasQr ? contentWidth - 44 : contentWidth - 12;
+  const textMaxWidth = hasQr ? contentWidth - 44 : contentWidth - 12;
 
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.setTextColor(...ink);
+  doc.text(`Payment Details (${bill.paymentMode})`, margin + 6, footerStartY + 7);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9.2);
+  doc.setTextColor(...bodyInk);
+  doc.text(`UPI (GPay / PhonePe / Paytm): ${paymentFooter.upi}`, margin + 6, footerStartY + 13.5);
+  doc.text(`Account Holder: ${paymentFooter.accountHolder}`, margin + 6, footerStartY + 19);
+  doc.text(`Account Number: ${paymentFooter.accountNumber}`, margin + 6, footerStartY + 24.5);
+
+  if (hasQr) {
+    doc.text(`Bank: ${paymentFooter.bankAndBranch}`, margin + 76, footerStartY + 13.5);
+    doc.text(`IFSC: ${paymentFooter.ifsc}`, margin + 76, footerStartY + 19);
+    doc.text(`MICR: ${paymentFooter.micrCode}`, margin + 76, footerStartY + 24.5);
+
+    const qrSize = 28;
+    const qrX = pageWidth - margin - qrSize - 5;
+    const qrY = footerStartY + 4;
+    const qrData = paymentFooter.qrCodeDataUrl!;
+    const imgFormat = qrData.startsWith("data:image/jpeg") || qrData.startsWith("data:image/jpg")
+      ? "JPEG"
+      : qrData.startsWith("data:image/webp")
+        ? "WEBP"
+        : "PNG";
+    doc.setFillColor(255, 255, 255);
+    doc.roundedRect(qrX - 1.5, qrY - 1.5, qrSize + 3, qrSize + 3, 1.5, 1.5, "F");
+    doc.addImage(qrData, imgFormat, qrX, qrY, qrSize, qrSize);
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(10);
-    doc.setTextColor(...ink);
-    doc.text("Payment Details (Online Transfer)", margin + 6, footerStartY + 7);
-
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(9.2);
-    doc.setTextColor(...bodyInk);
-    doc.text(`UPI (GPay / PhonePe / Paytm): ${paymentFooter.upi}`, margin + 6, footerStartY + 13.5);
-    doc.text(`Account Holder: ${paymentFooter.accountHolder}`, margin + 6, footerStartY + 19);
-    doc.text(`Account Number: ${paymentFooter.accountNumber}`, margin + 6, footerStartY + 24.5);
-
-    if (hasQr) {
-      doc.text(`Bank: ${paymentFooter.bankAndBranch}`, margin + 76, footerStartY + 13.5);
-      doc.text(`IFSC: ${paymentFooter.ifsc}`, margin + 76, footerStartY + 19);
-      doc.text(`MICR: ${paymentFooter.micrCode}`, margin + 76, footerStartY + 24.5);
-
-      const qrSize = 28;
-      const qrX = pageWidth - margin - qrSize - 5;
-      const qrY = footerStartY + 4;
-      const qrData = paymentFooter.qrCodeDataUrl!;
-      const imgFormat = qrData.startsWith("data:image/jpeg") || qrData.startsWith("data:image/jpg")
-        ? "JPEG"
-        : qrData.startsWith("data:image/webp")
-          ? "WEBP"
-          : "PNG";
-      doc.setFillColor(255, 255, 255);
-      doc.roundedRect(qrX - 1.5, qrY - 1.5, qrSize + 3, qrSize + 3, 1.5, 1.5, "F");
-      doc.addImage(qrData, imgFormat, qrX, qrY, qrSize, qrSize);
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(8);
-      doc.setTextColor(...slate);
-      doc.text("Scan to Pay", qrX + qrSize / 2, qrY + qrSize + 5, { align: "center" });
-    } else {
-      doc.text(`Bank & Branch: ${paymentFooter.bankAndBranch}`, margin + 90, footerStartY + 13.5);
-      doc.text(`IFSC: ${paymentFooter.ifsc}  |  MICR: ${paymentFooter.micrCode}`, margin + 90, footerStartY + 19);
-    }
-
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(8.8);
-    doc.setTextColor(...accent);
-    const noteLines = doc.splitTextToSize(`Note: ${paymentFooter.note}`, textMaxWidth);
-    doc.text(noteLines, margin + 6, footerStartY + 32);
-  } else {
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(10);
-    doc.setTextColor(...ink);
-    doc.text("Payment Mode: Cash", margin + 6, footerStartY + 7);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(9.2);
+    doc.setFontSize(8);
     doc.setTextColor(...slate);
-    doc.text("Cash payment receipt — thank you for choosing Preeti Nursing Bureau.", margin + 6, footerStartY + 13);
+    doc.text("Scan to Pay", qrX + qrSize / 2, qrY + qrSize + 5, { align: "center" });
+  } else {
+    doc.text(`Bank & Branch: ${paymentFooter.bankAndBranch}`, margin + 90, footerStartY + 13.5);
+    doc.text(`IFSC: ${paymentFooter.ifsc}  |  MICR: ${paymentFooter.micrCode}`, margin + 90, footerStartY + 19);
   }
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8.8);
+  doc.setTextColor(...accent);
+  const noteLines = doc.splitTextToSize(`Note: ${paymentFooter.note}`, textMaxWidth);
+  doc.text(noteLines, margin + 6, footerStartY + 32);
 
   const sigY = footerStartY + paymentBoxHeight + 7;
   doc.setDrawColor(...rule);

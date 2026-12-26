@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { computeBill, deriveBillingMonth, formatIndianAmount } from "@/lib/billing/bill-types";
+import {
+  computeBill,
+  deriveBillingMonth,
+  formatIndianAmount,
+  resolvePaymentFooterForBill,
+  type PaymentAccountOption,
+} from "@/lib/billing/bill-types";
 import { parseCustomerBillsCsv, parseIndianNumber, parseRateExpression } from "@/lib/billing/csv-parser";
 import { buildCustomerBillPdf } from "@/lib/billing/generate-bill-pdf";
 
@@ -241,5 +247,56 @@ describe("35-column structured CSV/TSV billing format", () => {
     expect(calc.bureauCommission).toBe(5200);
     expect(calc.bureauAdvances).toBe(5000);
     expect(calc.totalPayableByBureau).toBe(10200);
+  });
+
+  it("parses Account Name column and resolves distinct payment details per bill", () => {
+    const csvWithAccounts = [
+      "S.No.,Customer Name,Address,Phone Number,Duty Type,Mode of Payment,Account Name,@ Staff Day,@ Comm. Day,@ Day Total,@ Staff Night,@ Comm. Night,@ Night Total,Day Duties,Night Duties,Day Gross,Night Gross,Client Gross,Client Advances,Net Payable (Client),Day Commission,Night Commission,Total Commission,Bureau Advances,Payable to Bureau,Payable to Staff,Staff Name (Day),Day Gross Pay,Day Adv (Client),Day Adv (Bureau),Day Staff Net,Staff Name (Night),Night Gross Pay,Night Adv (Client),Night Adv (Bureau),Night Staff Net",
+      "1,X,XYZ,123,12 hr single,Online,PNB Main,500,100,600,0,0,0,30,0,18000,0,18000,0,18000,3000,0,3000,0,3000,15000,MNO,15000,0,0,15000,,0,0,0,0",
+      "2,Y,ABC,456,24 hr,Cash,HDFC Secondary,800,100,900,0,0,0,30,0,27000,0,27000,0,27000,3000,0,3000,0,3000,24000,PQR,24000,0,0,24000,,0,0,0,0",
+    ].join("\n");
+
+    const accounts: PaymentAccountOption[] = [
+      {
+        id: "acc-1",
+        accountName: "PNB Main",
+        upiId: "pnb@upi",
+        accountHolder: "Santosh Bhanot",
+        accountNumber: "111111",
+        bankAndBranch: "PNB, Delhi",
+        ifsc: "PUNB0001",
+        micrCode: "110024001",
+        qrImageData: "",
+      },
+      {
+        id: "acc-2",
+        accountName: "HDFC Secondary",
+        upiId: "hdfc@upi",
+        accountHolder: "Preeti Bureau",
+        accountNumber: "222222",
+        bankAndBranch: "HDFC, Rohini",
+        ifsc: "HDFC0002",
+        micrCode: "110240002",
+        qrImageData: "",
+      },
+    ];
+
+    const result = parseCustomerBillsCsv(csvWithAccounts, {
+      bureauName: "Preeti Nursing Bureau",
+      primaryStartDate: "2026-12-01",
+      primaryEndDate: "2026-12-30",
+      defaultBureauCommissionPerDay: 100,
+    });
+
+    expect(result.bills).toHaveLength(2);
+    expect(result.bills[0].accountName).toBe("PNB Main");
+    expect(result.bills[1].accountName).toBe("HDFC Secondary");
+
+    const footer1 = resolvePaymentFooterForBill(result.bills[0], accounts);
+    const footer2 = resolvePaymentFooterForBill(result.bills[1], accounts);
+    expect(footer1.accountNumber).toBe("111111");
+    expect(footer1.upi).toBe("pnb@upi");
+    expect(footer2.accountNumber).toBe("222222");
+    expect(footer2.upi).toBe("hdfc@upi");
   });
 });

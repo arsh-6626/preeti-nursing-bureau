@@ -7,6 +7,8 @@ import {
   DEFAULT_PAYMENT_FOOTER,
   deriveBillingMonth,
   formatIndianAmount,
+  matchPaymentAccount,
+  resolvePaymentFooterForBill,
   type BillDutyType,
   type BillRecord,
   type PaymentMode,
@@ -164,8 +166,9 @@ export function BillGenerator({
 
   function handleDownloadAll() {
     bills.forEach((bill, index) => {
+      const billFooter = resolvePaymentFooterForBill(bill, savedQrAccounts, paymentFooter);
       setTimeout(() => {
-        downloadCustomerBillPdf(bill, paymentFooter);
+        downloadCustomerBillPdf(bill, billFooter);
       }, index * 150);
     });
   }
@@ -386,7 +389,12 @@ export function BillGenerator({
           description="Adjust duty dates, days off, replacement staff, daily rates, or advances. Changes update the PDF immediately."
           actions={
             <div className="flex items-center gap-2">
-              <Button type="button" variant="primary" size="sm" onClick={() => downloadCustomerBillPdf(editingBill, paymentFooter)}>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => downloadCustomerBillPdf(editingBill, resolvePaymentFooterForBill(editingBill, savedQrAccounts, paymentFooter))}
+              >
                 <DownloadSimpleIcon size={16} aria-hidden />
                 Download PDF
               </Button>
@@ -407,6 +415,21 @@ export function BillGenerator({
                 >
                   <option value="Online">Online</option>
                   <option value="Cash">Cash</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
+                Account Name
+                <select
+                  value={matchPaymentAccount(editingBill.accountName, savedQrAccounts)?.accountName ?? ""}
+                  onChange={(e) => updateBill(editingBill.id, { accountName: e.target.value || undefined })}
+                  className={INPUT_CLASS}
+                >
+                  <option value="">{editingBill.accountName ? `${editingBill.accountName} (unmatched)` : "Default selected account"}</option>
+                  {savedQrAccounts.map((acc) => (
+                    <option key={acc.id} value={acc.accountName}>
+                      {acc.accountName}
+                    </option>
+                  ))}
                 </select>
               </label>
               <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
@@ -647,6 +670,7 @@ export function BillGenerator({
                   <Th>Customer &amp; Contact</Th>
                   <Th>Staff Name</Th>
                   <Th>Bill Type</Th>
+                  <Th>Account Name</Th>
                   <Th>Mode</Th>
                   <Th className="text-right">Duties</Th>
                   <Th className="text-right">Total Due</Th>
@@ -662,6 +686,9 @@ export function BillGenerator({
                 {bills.map((bill) => {
                   const calc = computeBill(bill);
                   const isStructured = Boolean(bill.dayAccount || bill.nightAccount);
+                  const matchedAccount = matchPaymentAccount(bill.accountName, savedQrAccounts);
+                  const hasUnmatchedAccount = Boolean(bill.accountName && !matchedAccount);
+                  const billFooter = resolvePaymentFooterForBill(bill, savedQrAccounts, paymentFooter);
                   return (
                     <tr key={bill.id} className={editingId === bill.id ? "bg-teal-50/40" : undefined}>
                       <Td className="whitespace-nowrap">
@@ -669,7 +696,7 @@ export function BillGenerator({
                           type="button"
                           variant="primary"
                           size="sm"
-                          onClick={() => downloadCustomerBillPdf(bill, paymentFooter)}
+                          onClick={() => downloadCustomerBillPdf(bill, billFooter)}
                         >
                           <DownloadSimpleIcon size={15} aria-hidden />
                           PDF
@@ -736,6 +763,27 @@ export function BillGenerator({
                           <option value="12hr_day_night">12 hrs × 2</option>
                           <option value="24hr">24 hrs</option>
                         </select>
+                      </Td>
+                      <Td className="min-w-[150px]">
+                        <select
+                          aria-label="Account name"
+                          value={matchedAccount?.accountName ?? ""}
+                          onChange={(e) => updateBill(bill.id, { accountName: e.target.value || undefined })}
+                          className="h-8 w-full rounded border border-line-strong bg-paper px-2 text-xs font-semibold text-navy-900 focus:border-teal-600 focus:outline-none"
+                        >
+                          <option value="">{bill.accountName ? `${bill.accountName} (unmatched)` : "Default account"}</option>
+                          {savedQrAccounts.map((acc) => (
+                            <option key={acc.id} value={acc.accountName}>
+                              {acc.accountName}
+                            </option>
+                          ))}
+                        </select>
+                        {hasUnmatchedAccount && (
+                          <div className="mt-1 inline-flex items-center gap-1 px-0.5 text-[11px] text-amber-700">
+                            <WarningCircleIcon size={12} aria-hidden />
+                            Not found in saved accounts
+                          </div>
+                        )}
                       </Td>
                       <Td>
                         <select
