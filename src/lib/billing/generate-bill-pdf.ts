@@ -30,8 +30,8 @@ const BILL_TEMPLATES: Record<BillDutyType, BillTemplateStyle> = {
     title: "MONTHLY BILL — 12 HRS × 2",
     dutyLabel: "12 hrs × 2 (Day + Night)",
     fileSlug: "12hr-x2",
-    accent: [30, 64, 175], // Royal Blue
-    tintBg: [239, 246, 255],
+    accent: [21, 128, 61], // Forest Green
+    tintBg: [240, 253, 244],
   },
   "24hr": {
     title: "MONTHLY BILL — 24 HRS",
