@@ -220,12 +220,15 @@ export function buildCustomerBillPdf(
     y,
   );
 
+  const isNightOnlySingle =
+    !isDualShift &&
+    bill.dutyType === "12hr" &&
+    Boolean(bill.nightAccount) &&
+    ((calc.nightDuties > 0 || calc.nightGross > 0) && !(calc.dayDuties > 0 || calc.dayGross > 0) || !bill.dayAccount);
+
   if (isStructured) {
     const dutyRows: string[][] = [];
-    const activeSingleShift =
-      bill.dutyType === "24hr"
-        ? bill.dayAccount ?? bill.nightAccount
-        : bill.dayAccount ?? bill.nightAccount;
+    const activeSingleShift = isNightOnlySingle ? bill.nightAccount : (bill.dayAccount ?? bill.nightAccount);
 
     if (isDualShift) {
       if (bill.dayAccount) {
@@ -253,15 +256,14 @@ export function buildCustomerBillPdf(
         ]);
       }
     } else if (activeSingleShift) {
-      const isNightOnly = bill.dutyType === "12hr" && !bill.dayAccount && Boolean(bill.nightAccount);
       const shiftTitle =
         bill.dutyType === "24hr"
           ? "24 hrs Duty"
-          : isNightOnly
+          : isNightOnlySingle
             ? "Night Shift (12 hrs)"
             : "Day Shift (12 hrs)";
-      const dutiesCount = isNightOnly ? calc.nightDuties : calc.dayDuties;
-      const shiftGross = isNightOnly ? calc.nightGross : calc.dayGross;
+      const dutiesCount = isNightOnlySingle ? calc.nightDuties : calc.dayDuties;
+      const shiftGross = isNightOnlySingle ? calc.nightGross : calc.dayGross;
       dutyRows.push([
         shiftTitle,
         activeSingleShift.staffName || "-",
@@ -484,7 +486,6 @@ export function buildCustomerBillPdf(
 
   const dayStaffLabel = bill.dayAccount?.staffName ? ` (${bill.dayAccount.staffName})` : "";
   const nightStaffLabel = bill.nightAccount?.staffName ? ` (${bill.nightAccount.staffName})` : "";
-  const isNightOnlySingle = !isDualShift && bill.dutyType === "12hr" && !bill.dayAccount && Boolean(bill.nightAccount);
 
   const billSummaryRows: [string, string, string][] = [
     [
@@ -615,11 +616,11 @@ export function buildCustomerBillPdf(
   doc.roundedRect(margin, totalBarY, contentWidth, 13.5, 2, 2, "FD");
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(11);
+  doc.setFontSize(12);
   doc.setTextColor(...ink);
-  doc.text("Total Amount Payable (Balance + Payable to Bureau)", margin + 5, totalBarY + 8.6);
+  doc.text("Total Amount", margin + 5, totalBarY + 8.6);
 
-  doc.setFontSize(14);
+  doc.setFontSize(14.5);
   doc.setTextColor(...accent);
   doc.text(rs(finalTotalPayable), pageWidth - margin - 5, totalBarY + 8.9, { align: "right" });
 

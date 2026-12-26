@@ -595,12 +595,13 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
       const csvClientAdv = readNum(map.clientAdvances) ?? (dAdvClient + nAdvClient);
       const csvBureauAdv = readNum(map.bureauAdvances) ?? (dAdvBureau + nAdvBureau);
 
-      const hasDay = dDuties > 0 || dGross > 0 || dTotalRate > 0 || Boolean(dStaffName);
-      const hasNight = nDuties > 0 || nGross > 0 || nTotalRate > 0 || Boolean(nStaffName);
+      const isRealName = (s: string) => Boolean(s) && !/^(-+|n\/?a|nil|none)$/i.test(s);
+      const hasDay = dDuties > 0 || dGross > 0 || dTotalRate > 0 || isRealName(dStaffName);
+      const hasNight = nDuties > 0 || nGross > 0 || nTotalRate > 0 || isRealName(nStaffName);
 
       const dayAccount: ShiftAccount | undefined = hasDay
         ? {
-            staffName: dStaffName,
+            staffName: isRealName(dStaffName) ? dStaffName : "",
             staffDailyRate: dStaffRate,
             commissionDailyRate: dCommRate,
             totalDailyRate: dTotalRate,
@@ -616,7 +617,7 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
 
       const nightAccount: ShiftAccount | undefined = hasNight
         ? {
-            staffName: nStaffName,
+            staffName: isRealName(nStaffName) ? nStaffName : "",
             staffDailyRate: nStaffRate,
             commissionDailyRate: nCommRate,
             totalDailyRate: nTotalRate,
@@ -634,18 +635,23 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
 
       // Enforce staff account rules per duty type:
       // - 24hr: day staff works 24 hrs, no night staff
-      // - 12hr (single): whoever is filled is working
+      // - 12hr (single): whoever actually has duties/gross filled is working
       // - 12hr_day_night (double): both day and night staff
       let activeDayAccount = dayAccount;
       let activeNightAccount = nightAccount;
       if (dutyType === "24hr") {
         activeNightAccount = undefined;
       } else if (dutyType === "12hr" && activeDayAccount && activeNightAccount) {
-        const dayHasActivity = activeDayAccount.duties > 0 || activeDayAccount.grossAmount > 0 || Boolean(activeDayAccount.staffName);
-        if (dayHasActivity) {
-          activeNightAccount = undefined;
-        } else {
+        const dayHasWork = activeDayAccount.duties > 0 || activeDayAccount.grossAmount > 0;
+        const nightHasWork = activeNightAccount.duties > 0 || activeNightAccount.grossAmount > 0;
+        if (nightHasWork && !dayHasWork) {
           activeDayAccount = undefined;
+        } else if (dayHasWork && !nightHasWork) {
+          activeNightAccount = undefined;
+        } else if (activeNightAccount.staffName && !activeDayAccount.staffName) {
+          activeDayAccount = undefined;
+        } else {
+          activeNightAccount = undefined;
         }
       }
 
