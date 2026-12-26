@@ -93,3 +93,78 @@ describe("parseCustomerBillsCsv", () => {
     expect(pdfBytes.byteLength).toBeGreaterThan(1000);
   });
 });
+
+describe("35-column structured CSV/TSV billing format", () => {
+  const structuredTsv = [
+    "CLIENT\t\t\t\tCONTACT & DUTY INFO\t\tDAILY RATES (@)\t\t\t\t\t\tATTENDANCE\t\tCLIENT ACCOUNT\t\t\t\t\tBUREAU ACCOUNT\t\t\t\t\t\tDAY STAFF ACCOUNT\t\t\t\t\tNIGHT STAFF ACCOUNT\t\t\t\t",
+    "S.No.\tCustomer Name\tAddress\tPhone Number\tDuty Type\tMode of Payment\t@ Staff Day\t@ Comm. Day\t@ Day Total\t@ Staff Night\t@ Comm. Night\t@ Night Total\tDay Duties\tNight Duties\tDay Gross\tNight Gross\tClient Gross\tClient Advances\tNet Payable (Client)\tDay Commission\tNight Commission\tTotal Commission\tBureau Advances\tPayable to Bureau\tPayable to Staff\tStaff Name (Day)\tDay Gross Pay\tDay Adv (Client)\tDay Adv (Bureau)\tDay Staff Net\tStaff Name (Night)\tNight Gross Pay\tNight Adv (Client)\tNight Adv (Bureau)\tNight Staff Net",
+    "1\tX\tXYZ\t123\t12 hr double\tOnline\t₹500\t₹100\t₹600\t₹600\t₹100\t₹700\t30\t22\t₹18,000\t₹15,400\t₹33,400\t₹1,500\t₹31,900\t₹3,000\t₹2,200\t₹5,200\t₹5,000\t₹10,200\t₹21,700\tMNO\t₹15,000\t₹1,000\t₹5,000\t₹9,000\tPQR\t₹13,200\t₹500\t₹0\t₹12,700",
+    "2\tA\tABC\t456\t12 hr single\tCash\t₹600\t₹100\t₹700\t₹0\t₹0\t₹0\t25\t0\t₹17,500\t₹0\t₹17,500\t₹1,000\t₹16,500\t₹2,500\t₹0\t₹2,500\t₹500\t₹3,000\t₹13,500\tRST\t₹15,000\t₹1,000\t₹500\t₹13,500\t\t₹0\t₹0\t₹0\t₹0",
+    "3\tB\tDEF\t789\t24 hr\tOnline\t₹900\t₹100\t₹1,000\t₹0\t₹0\t₹0\t30\t0\t₹30,000\t₹0\t₹30,000\t₹0\t₹30,000\t₹3,000\t₹0\t₹3,000\t₹2,000\t₹5,000\t₹25,000\tUVW\t₹27,000\t₹0\t₹2,000\t₹25,000\t\t₹0\t₹0\t₹0\t₹0",
+  ].join("\n");
+
+  it("skips group header banner, parses 12hr x2 / 12hr x1 / 24hr duty types, and computes exact summary fields", () => {
+    const result = parseCustomerBillsCsv(structuredTsv, {
+      bureauName: "Preeti Nursing Bureau",
+      primaryStartDate: "2026-12-01",
+      primaryEndDate: "2026-12-30",
+      defaultBureauCommissionPerDay: 100,
+    });
+
+    expect(result.bills).toHaveLength(3);
+
+    // Row 1: 12 hr double -> 12hr_day_night
+    const doubleBill = result.bills[0];
+    expect(doubleBill.dutyType).toBe("12hr_day_night");
+    expect(doubleBill.clientName).toBe("X");
+    expect(doubleBill.dayAccount?.staffName).toBe("MNO");
+    expect(doubleBill.nightAccount?.staffName).toBe("PQR");
+
+    const calc = computeBill(doubleBill);
+    expect(calc.totalDueAmount).toBe(33400);
+    expect(calc.advancesPaidByClient).toBe(1500);
+    expect(calc.balance).toBe(31900);
+    expect(calc.payableToDayStaff).toBe(9000);
+    expect(calc.payableToNightStaff).toBe(12700);
+    expect(calc.bureauCommission).toBe(5200);
+    expect(calc.bureauAdvances).toBe(5000);
+    expect(calc.totalPayableByBureau).toBe(10200);
+
+    // Row 2: 12 hr single -> 12hr
+    const singleBill = result.bills[1];
+    expect(singleBill.dutyType).toBe("12hr");
+    const singleCalc = computeBill(singleBill);
+    expect(singleCalc.totalDueAmount).toBe(17500);
+    expect(singleCalc.advancesPaidByClient).toBe(1000);
+    expect(singleCalc.balance).toBe(16500);
+    expect(singleCalc.payableToDayStaff).toBe(13500);
+    expect(singleCalc.payableToNightStaff).toBe(0);
+    expect(singleCalc.bureauCommission).toBe(2500);
+    expect(singleCalc.bureauAdvances).toBe(500);
+    expect(singleCalc.totalPayableByBureau).toBe(3000);
+
+    // Row 3: 24 hr -> 24hr
+    const fullBill = result.bills[2];
+    expect(fullBill.dutyType).toBe("24hr");
+    const fullCalc = computeBill(fullBill);
+    expect(fullCalc.totalDueAmount).toBe(30000);
+    expect(fullCalc.balance).toBe(30000);
+    expect(fullCalc.payableToDayStaff).toBe(25000);
+    expect(fullCalc.bureauCommission).toBe(3000);
+    expect(fullCalc.bureauAdvances).toBe(2000);
+    expect(fullCalc.totalPayableByBureau).toBe(5000);
+  });
+
+  it("generates distinct PDFs for 12hr x1, 12hr x2, and 24hr bills", () => {
+    const result = parseCustomerBillsCsv(structuredTsv, {
+      bureauName: "Preeti Nursing Bureau",
+      primaryStartDate: "2026-12-01",
+      primaryEndDate: "2026-12-30",
+      defaultBureauCommissionPerDay: 100,
+    });
+    for (const bill of result.bills) {
+      const pdfBytes = buildCustomerBillPdf(bill).output("arraybuffer");
+      expect(pdfBytes.byteLength).toBeGreaterThan(1000);
+    }
+  });
+});

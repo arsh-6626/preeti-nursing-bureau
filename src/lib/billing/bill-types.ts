@@ -1,6 +1,26 @@
 export type PaymentMode = "Online" | "Cash";
 export type BillDutyType = "12hr" | "24hr" | "12hr_day_night";
 
+export const DUTY_TYPE_LABELS: Record<BillDutyType, string> = {
+  "12hr": "12 hrs × 1",
+  "12hr_day_night": "12 hrs × 2 (Day + Night)",
+  "24hr": "24 hrs",
+};
+
+export interface ShiftAccount {
+  staffName: string;
+  staffDailyRate: number;      // @ Staff Day / @ Staff Night
+  commissionDailyRate: number; // @ Comm. Day / @ Comm. Night
+  totalDailyRate: number;      // @ Day Total / @ Night Total
+  duties: number;              // Day Duties / Night Duties
+  grossAmount: number;         // Day Gross / Night Gross
+  staffGrossPay: number;       // Day Gross Pay / Night Gross Pay
+  commissionTotal: number;     // Day Commission / Night Commission
+  clientAdvance: number;       // Day Adv (Client) / Night Adv (Client)
+  bureauAdvance: number;       // Day Adv (Bureau) / Night Adv (Bureau)
+  staffNetPay: number;         // Day Staff Net / Night Staff Net
+}
+
 export interface StaffBreakdownItem {
   name: string;
   dailyRate: number;
@@ -42,6 +62,12 @@ export interface BillRecord {
   // Adjustments / Advance (negative for advance paid or discount)
   adjustments: number;
 
+  // Structured Day / Night accounts (from the 35-column CSV/TSV format)
+  dayAccount?: ShiftAccount;
+  nightAccount?: ShiftAccount;
+  clientAdvances?: number;
+  bureauAdvances?: number;
+
   // Optional per-staff daily rate split (when CSV specifies e.g. "700/600")
   staffRateHints?: number[];
 
@@ -71,6 +97,30 @@ export interface ComputedBill {
   staffSharePercent: number;
   grandTotalPayable: number;
   staffBreakdown: StaffBreakdownItem[];
+
+  // Final bill summary fields
+  totalDueAmount: number;
+  advancesPaidByClient: number;
+  balance: number;
+  payableToDayStaff: number;
+  payableToNightStaff: number;
+  bureauCommission: number;
+  bureauAdvances: number;
+  totalPayableByBureau: number;
+
+  // Derived Day / Night account totals (populated when structured accounts exist)
+  dayGross: number;
+  nightGross: number;
+  dayDuties: number;
+  nightDuties: number;
+  dayStaffGrossPay: number;
+  nightStaffGrossPay: number;
+  dayCommissionTotal: number;
+  nightCommissionTotal: number;
+  dayAdvClient: number;
+  nightAdvClient: number;
+  dayAdvBureau: number;
+  nightAdvBureau: number;
 }
 
 export interface PaymentFooterDetails {
@@ -124,6 +174,10 @@ export function splitStaffNames(staffNames: string): string[] {
 
 /** Computes all derived line items and settlement summary for a bill. */
 export function computeBill(bill: BillRecord): ComputedBill {
+  if (bill.dayAccount || bill.nightAccount) {
+    return computeStructuredBill(bill);
+  }
+
   const totalDailyFee = Math.max(0, Number.isFinite(bill.totalDailyFee) ? bill.totalDailyFee : 0);
   const bureauCommissionPerDay = Math.max(0, Number.isFinite(bill.bureauCommissionPerDay) ? bill.bureauCommissionPerDay : 0);
   const staffDailyRate = Math.max(0, totalDailyFee - bureauCommissionPerDay);
@@ -147,6 +201,14 @@ export function computeBill(bill: BillRecord): ComputedBill {
   const staffNames = splitStaffNames(bill.primaryStaffName);
   const staffBreakdown = buildStaffBreakdown(staffNames, totalStaffShare, denom, bill.staffRateHints);
 
+  const extraCharge = adjustments > 0 ? adjustments : 0;
+  const clientAdvFromAdj = adjustments < 0 ? Math.abs(adjustments) : 0;
+  const totalDueAmount = round2(primaryStaffFees + bureauCommissionTotal + replacementCharges + extraCharge);
+  const advancesPaidByClient = round2((bill.clientAdvances ?? 0) + clientAdvFromAdj);
+  const balance = round2(totalDueAmount - advancesPaidByClient);
+  const bureauAdvances = round2(bill.bureauAdvances ?? 0);
+  const totalPayableByBureau = round2(bureauCommissionTotal + bureauAdvances);
+
   return {
     staffDailyRate: round2(staffDailyRate),
     primaryDutyDays,
@@ -160,6 +222,128 @@ export function computeBill(bill: BillRecord): ComputedBill {
     staffSharePercent,
     grandTotalPayable: totalAmountPayable,
     staffBreakdown,
+
+    totalDueAmount,
+    advancesPaidByClient,
+    balance,
+    payableToDayStaff: totalStaffShare,
+    payableToNightStaff: 0,
+    bureauCommission: bureauCommissionTotal,
+    bureauAdvances,
+    totalPayableByBureau,
+
+    dayGross: totalDueAmount,
+    nightGross: 0,
+    dayDuties: netWorkingDays,
+    nightDuties: 0,
+    dayStaffGrossPay: totalStaffShare,
+    nightStaffGrossPay: 0,
+    dayCommissionTotal: bureauCommissionTotal,
+    nightCommissionTotal: 0,
+    dayAdvClient: advancesPaidByClient,
+    nightAdvClient: 0,
+    dayAdvBureau: bureauAdvances,
+    nightAdvBureau: 0,
+  };
+}
+
+function safeNonNeg(n: number | undefined): number {
+  return Math.max(0, Number.isFinite(n) ? (n as number) : 0);
+}
+
+function computeStructuredBill(bill: BillRecord): ComputedBill {
+  const day = bill.dayAccount;
+  const night = bill.nightAccount;
+
+  const dayDuties = Math.floor(safeNonNeg(day?.duties));
+  const dayStaffRate = safeNonNeg(day?.staffDailyRate);
+  const dayCommRate = safeNonNeg(day?.commissionDailyRate);
+  const dayTotalRate = day?.totalDailyRate && day.totalDailyRate > 0 ? day.totalDailyRate : round2(dayStaffRate + dayCommRate);
+  const dayGross = dayDuties > 0 && dayTotalRate > 0 ? round2(dayDuties * dayTotalRate) : round2(safeNonNeg(day?.grossAmount));
+  const dayStaffGrossPay = dayDuties > 0 && dayStaffRate > 0 ? round2(dayDuties * dayStaffRate) : round2(safeNonNeg(day?.staffGrossPay));
+  const dayCommissionTotal = dayDuties > 0 && dayCommRate > 0 ? round2(dayDuties * dayCommRate) : round2(safeNonNeg(day?.commissionTotal));
+  const dayAdvClient = round2(safeNonNeg(day?.clientAdvance));
+  const dayAdvBureau = round2(safeNonNeg(day?.bureauAdvance));
+  const payableToDayStaff = round2(dayStaffGrossPay - dayAdvClient - dayAdvBureau);
+
+  const nightDuties = Math.floor(safeNonNeg(night?.duties));
+  const nightStaffRate = safeNonNeg(night?.staffDailyRate);
+  const nightCommRate = safeNonNeg(night?.commissionDailyRate);
+  const nightTotalRate = night?.totalDailyRate && night.totalDailyRate > 0 ? night.totalDailyRate : round2(nightStaffRate + nightCommRate);
+  const nightGross = nightDuties > 0 && nightTotalRate > 0 ? round2(nightDuties * nightTotalRate) : round2(safeNonNeg(night?.grossAmount));
+  const nightStaffGrossPay = nightDuties > 0 && nightStaffRate > 0 ? round2(nightDuties * nightStaffRate) : round2(safeNonNeg(night?.staffGrossPay));
+  const nightCommissionTotal = nightDuties > 0 && nightCommRate > 0 ? round2(nightDuties * nightCommRate) : round2(safeNonNeg(night?.commissionTotal));
+  const nightAdvClient = round2(safeNonNeg(night?.clientAdvance));
+  const nightAdvBureau = round2(safeNonNeg(night?.bureauAdvance));
+  const payableToNightStaff = round2(nightStaffGrossPay - nightAdvClient - nightAdvBureau);
+
+  const totalDueAmount = round2(dayGross + nightGross);
+  const sumClientAdv = round2(dayAdvClient + nightAdvClient);
+  const advancesPaidByClient = sumClientAdv > 0 ? sumClientAdv : round2(safeNonNeg(bill.clientAdvances));
+  const balance = round2(totalDueAmount - advancesPaidByClient);
+
+  const bureauCommission = round2(dayCommissionTotal + nightCommissionTotal);
+  const sumBureauAdv = round2(dayAdvBureau + nightAdvBureau);
+  const bureauAdvances = sumBureauAdv > 0 ? sumBureauAdv : round2(safeNonNeg(bill.bureauAdvances));
+  const totalPayableByBureau = round2(bureauCommission + bureauAdvances);
+
+  const totalStaffNet = round2(payableToDayStaff + payableToNightStaff);
+  const totalDuties = dayDuties + nightDuties;
+  const denom = balance > 0 ? balance : totalDueAmount > 0 ? totalDueAmount : 0;
+
+  const staffBreakdown: StaffBreakdownItem[] = [];
+  if (day && (day.staffName || dayDuties > 0 || dayGross > 0)) {
+    staffBreakdown.push({
+      name: day.staffName || "Day Staff",
+      dailyRate: round2(dayStaffRate),
+      amount: payableToDayStaff,
+      percentOfTotal: denom > 0 ? round2((payableToDayStaff / denom) * 100) : 0,
+    });
+  }
+  if (night && (night.staffName || nightDuties > 0 || nightGross > 0)) {
+    staffBreakdown.push({
+      name: night.staffName || "Night Staff",
+      dailyRate: round2(nightStaffRate),
+      amount: payableToNightStaff,
+      percentOfTotal: denom > 0 ? round2((payableToNightStaff / denom) * 100) : 0,
+    });
+  }
+
+  return {
+    staffDailyRate: round2(dayStaffRate || nightStaffRate),
+    primaryDutyDays: totalDuties,
+    netWorkingDays: totalDuties,
+    primaryStaffFees: round2(dayStaffGrossPay + nightStaffGrossPay),
+    bureauCommissionTotal: bureauCommission,
+    replacementCharges: 0,
+    totalAmountPayable: balance,
+    totalStaffShare: totalStaffNet,
+    bureauSharePercent: denom > 0 ? round2((bureauCommission / denom) * 100) : 0,
+    staffSharePercent: denom > 0 ? round2((totalStaffNet / denom) * 100) : 0,
+    grandTotalPayable: balance,
+    staffBreakdown,
+
+    totalDueAmount,
+    advancesPaidByClient,
+    balance,
+    payableToDayStaff,
+    payableToNightStaff,
+    bureauCommission,
+    bureauAdvances,
+    totalPayableByBureau,
+
+    dayGross,
+    nightGross,
+    dayDuties,
+    nightDuties,
+    dayStaffGrossPay,
+    nightStaffGrossPay,
+    dayCommissionTotal,
+    nightCommissionTotal,
+    dayAdvClient,
+    nightAdvClient,
+    dayAdvBureau,
+    nightAdvBureau,
   };
 }
 

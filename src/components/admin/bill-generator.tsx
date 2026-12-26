@@ -17,12 +17,10 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, Notice, Panel } from "@/components/ui/panel";
 import { TableWrap, Td, Th } from "@/components/ui/table";
 
-const SAMPLE_TSV = `S.No.\tCustomer Name\tPhone Number\tAddress\t@\tTotal Amount\tStaff\tCommision\tMode of Payment\tStaff Name
-1\tRakshit Jain\t9899224806\t111, Jainveer Colony, Delhi - 110007\t1,000\t30,000\t27,000\t3,000\tOnline\tRajan
-2\tGarima\t8800209977\tB42 Sunder Apartment sec 14 Rohini\t950\t28,500\t24000\t4,500\tOnline\tSonia
-4\tNeeraj Aggarwal\t9811160035\tK 5/32 model town Part 2\t700/600\t33,000\t33000\t0\tOnline\tSunita/Geeta
-9\tRama Arora\t9811090338\t5/2B 2nd floor Roop Nagar\t700*2\t42,000\t36000\t6,000\tOnline\tBeena/Sunita
-\tVandana\t9811805930\tAM 139, Shalimar Bagh\t700 x 2\t₹600.00\t\t\tCash\t`;
+const SAMPLE_TSV = `S.No.\tCustomer Name\tAddress\tPhone Number\tDuty Type\tMode of Payment\t@ Staff Day\t@ Comm. Day\t@ Day Total\t@ Staff Night\t@ Comm. Night\t@ Night Total\tDay Duties\tNight Duties\tDay Gross\tNight Gross\tClient Gross\tClient Advances\tNet Payable (Client)\tDay Commission\tNight Commission\tTotal Commission\tBureau Advances\tPayable to Bureau\tPayable to Staff\tStaff Name (Day)\tDay Gross Pay\tDay Adv (Client)\tDay Adv (Bureau)\tDay Staff Net\tStaff Name (Night)\tNight Gross Pay\tNight Adv (Client)\tNight Adv (Bureau)\tNight Staff Net
+1\tX\tXYZ\t123\t12 hr double\tOnline\t₹500\t₹100\t₹600\t₹600\t₹100\t₹700\t30\t22\t₹18,000\t₹15,400\t₹33,400\t₹1,500\t₹31,900\t₹3,000\t₹2,200\t₹5,200\t₹5,000\t₹10,200\t₹21,700\tMNO\t₹15,000\t₹1,000\t₹5,000\t₹9,000\tPQR\t₹13,200\t₹500\t₹0\t₹12,700
+2\tRakshit Jain\t111, Jainveer Colony, Delhi\t9899224806\t12 hr single\tOnline\t₹600\t₹100\t₹700\t₹0\t₹0\t₹0\t30\t0\t₹21,000\t₹0\t₹21,000\t₹2,000\t₹19,000\t₹3,000\t₹0\t₹3,000\t₹1,000\t₹4,000\t₹15,000\tRajan\t₹18,000\t₹2,000\t₹1,000\t₹15,000\t\t₹0\t₹0\t₹0\t₹0
+3\tGarima\tB42 Sunder Apartment Rohini\t8800209977\t24 hr\tCash\t₹900\t₹150\t₹1,050\t₹0\t₹0\t₹0\t30\t0\t₹31,500\t₹0\t₹31,500\t₹0\t₹31,500\t₹4,500\t₹0\t₹4,500\t₹2,000\t₹6,500\t₹25,000\tSonia\t₹27,000\t₹0\t₹2,000\t₹25,000\t\t₹0\t₹0\t₹0\t₹0`;
 
 const INPUT_CLASS =
   "h-10 w-full rounded-[var(--radius-control)] border border-line-strong bg-paper px-3 text-sm text-navy-950 focus:border-teal-600 focus:outline-none";
@@ -173,20 +171,41 @@ export function BillGenerator({
   }
 
   const summary = useMemo(() => {
-    let grandTotal = 0;
-    let totalCommission = 0;
-    let totalStaff = 0;
+    let totalDue = 0;
+    let clientAdvances = 0;
+    let balance = 0;
+    let payableDayStaff = 0;
+    let payableNightStaff = 0;
+    let bureauCommission = 0;
+    let bureauAdvances = 0;
+    let totalPayableBureau = 0;
     let onlineCount = 0;
     let cashCount = 0;
     for (const bill of bills) {
       const calc = computeBill(bill);
-      grandTotal += calc.grandTotalPayable;
-      totalCommission += calc.bureauCommissionTotal;
-      totalStaff += calc.totalStaffShare;
+      totalDue += calc.totalDueAmount;
+      clientAdvances += calc.advancesPaidByClient;
+      balance += calc.balance;
+      payableDayStaff += calc.payableToDayStaff;
+      payableNightStaff += calc.payableToNightStaff;
+      bureauCommission += calc.bureauCommission;
+      bureauAdvances += calc.bureauAdvances;
+      totalPayableBureau += calc.totalPayableByBureau;
       if (bill.paymentMode === "Online") onlineCount++;
       else cashCount++;
     }
-    return { grandTotal, totalCommission, totalStaff, onlineCount, cashCount };
+    return {
+      totalDue,
+      clientAdvances,
+      balance,
+      payableDayStaff,
+      payableNightStaff,
+      bureauCommission,
+      bureauAdvances,
+      totalPayableBureau,
+      onlineCount,
+      cashCount,
+    };
   }, [bills]);
 
   const editingBill = bills.find((b) => b.id === editingId) ?? null;
@@ -329,15 +348,15 @@ export function BillGenerator({
             rows={7}
             value={rawInput}
             onChange={(e) => setRawInput(e.target.value)}
-            placeholder="S.No.&#9;Customer Name&#9;Phone Number&#9;Address&#9;@&#9;Total Amount&#9;Staff&#9;Commision&#9;Mode of Payment&#9;Staff Name"
+            placeholder="S.No.&#9;Customer Name&#9;Address&#9;Phone Number&#9;Duty Type&#9;Mode of Payment&#9;@ Staff Day&#9;@ Comm. Day&#9;@ Day Total&#9;..."
             className="w-full rounded-[var(--radius-control)] border border-line-strong bg-paper p-3 font-mono text-xs text-navy-950 focus:border-teal-600 focus:outline-none"
           />
         </label>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs text-muted">
-            Supports comma-separated (CSV) and tab-separated (Excel/Sheets) data, rate expressions like <code>700*2</code>,{" "}
-            <code>700 x 2</code>, <code>700/600</code>, and multiple staff separated by <code>/</code>.
+            Supports the 35-column sheet (Day/Night rates, duties, advances, staff accounts) and legacy CSV/TSV format. Generates
+            separate bill templates for <strong>12 hrs × 1</strong>, <strong>12 hrs × 2</strong>, and <strong>24 hrs</strong>.
           </div>
           <Button type="button" variant="primary" size="sm" onClick={() => runParse(rawInput)}>
             Generate Customer Bills
@@ -526,22 +545,38 @@ export function BillGenerator({
               </label>
             </div>
 
-            <div className="grid gap-3 rounded-[var(--radius-control)] border border-line bg-mist p-3 text-sm sm:grid-cols-4">
+            <div className="grid gap-3 rounded-[var(--radius-control)] border border-line bg-mist p-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
               <div>
-                <span className="block text-xs text-muted">Net Working Days</span>
-                <strong className="tabular text-navy-900">{editingCalc.netWorkingDays} days</strong>
+                <span className="block text-xs text-muted">Total Due Amount</span>
+                <strong className="tabular text-navy-900">₹{formatIndianAmount(editingCalc.totalDueAmount)}</strong>
               </div>
               <div>
-                <span className="block text-xs text-muted">Bureau Share ({editingCalc.bureauSharePercent.toFixed(1)}%)</span>
-                <strong className="tabular text-navy-900">₹{formatIndianAmount(editingCalc.bureauCommissionTotal)}</strong>
+                <span className="block text-xs text-muted">Advances Paid by Client</span>
+                <strong className="tabular text-navy-900">₹{formatIndianAmount(editingCalc.advancesPaidByClient)}</strong>
               </div>
               <div>
-                <span className="block text-xs text-muted">Staff Share ({editingCalc.staffSharePercent.toFixed(1)}%)</span>
-                <strong className="tabular text-navy-900">₹{formatIndianAmount(editingCalc.totalStaffShare)}</strong>
+                <span className="block text-xs text-muted">Balance</span>
+                <strong className="tabular text-teal-700">₹{formatIndianAmount(editingCalc.balance)}</strong>
               </div>
               <div>
-                <span className="block text-xs text-muted">Grand Total Payable</span>
-                <strong className="tabular text-teal-700">₹{formatIndianAmount(editingCalc.grandTotalPayable)}</strong>
+                <span className="block text-xs text-muted">Payable to Day Staff</span>
+                <strong className="tabular text-navy-900">₹{formatIndianAmount(editingCalc.payableToDayStaff)}</strong>
+              </div>
+              <div>
+                <span className="block text-xs text-muted">Payable to Night Staff</span>
+                <strong className="tabular text-navy-900">₹{formatIndianAmount(editingCalc.payableToNightStaff)}</strong>
+              </div>
+              <div>
+                <span className="block text-xs text-muted">Bureau Commission</span>
+                <strong className="tabular text-navy-900">₹{formatIndianAmount(editingCalc.bureauCommission)}</strong>
+              </div>
+              <div>
+                <span className="block text-xs text-muted">Bureau Advances</span>
+                <strong className="tabular text-navy-900">₹{formatIndianAmount(editingCalc.bureauAdvances)}</strong>
+              </div>
+              <div>
+                <span className="block text-xs text-muted">Total Payable by Bureau</span>
+                <strong className="tabular text-teal-700">₹{formatIndianAmount(editingCalc.totalPayableByBureau)}</strong>
               </div>
             </div>
           </div>
@@ -568,22 +603,39 @@ export function BillGenerator({
           <>
             <div className="mb-4 grid grid-cols-2 gap-px overflow-hidden rounded-[var(--radius-panel)] border border-line bg-line sm:grid-cols-4">
               <div className="bg-paper p-3">
-                <p className="text-xs font-semibold text-muted">Customers</p>
-                <p className="tabular mt-0.5 text-lg font-semibold text-navy-900">
-                  {bills.length} <span className="text-xs font-normal text-muted">({summary.onlineCount} Online, {summary.cashCount} Cash)</span>
+                <p className="text-xs font-semibold text-muted">Total Due Amount</p>
+                <p className="tabular mt-0.5 text-lg font-semibold text-navy-900">₹{formatIndianAmount(summary.totalDue)}</p>
+                <p className="text-[11px] text-muted">
+                  {bills.length} bill{bills.length === 1 ? "" : "s"} ({summary.onlineCount} Online, {summary.cashCount} Cash)
                 </p>
               </div>
               <div className="bg-paper p-3">
-                <p className="text-xs font-semibold text-muted">Total Staff Share</p>
-                <p className="tabular mt-0.5 text-lg font-semibold text-navy-900">₹{formatIndianAmount(summary.totalStaff)}</p>
+                <p className="text-xs font-semibold text-muted">Advances Paid by Client</p>
+                <p className="tabular mt-0.5 text-lg font-semibold text-navy-900">₹{formatIndianAmount(summary.clientAdvances)}</p>
               </div>
               <div className="bg-paper p-3">
-                <p className="text-xs font-semibold text-muted">Total Bureau Share</p>
-                <p className="tabular mt-0.5 text-lg font-semibold text-navy-900">₹{formatIndianAmount(summary.totalCommission)}</p>
+                <p className="text-xs font-semibold text-muted">Balance</p>
+                <p className="tabular mt-0.5 text-lg font-semibold text-teal-700">₹{formatIndianAmount(summary.balance)}</p>
               </div>
               <div className="bg-paper p-3">
-                <p className="text-xs font-semibold text-muted">Grand Total Payable</p>
-                <p className="tabular mt-0.5 text-lg font-semibold text-teal-700">₹{formatIndianAmount(summary.grandTotal)}</p>
+                <p className="text-xs font-semibold text-muted">Payable to Day Staff</p>
+                <p className="tabular mt-0.5 text-lg font-semibold text-navy-900">₹{formatIndianAmount(summary.payableDayStaff)}</p>
+              </div>
+              <div className="bg-paper p-3">
+                <p className="text-xs font-semibold text-muted">Payable to Night Staff</p>
+                <p className="tabular mt-0.5 text-lg font-semibold text-navy-900">₹{formatIndianAmount(summary.payableNightStaff)}</p>
+              </div>
+              <div className="bg-paper p-3">
+                <p className="text-xs font-semibold text-muted">Bureau Commission</p>
+                <p className="tabular mt-0.5 text-lg font-semibold text-navy-900">₹{formatIndianAmount(summary.bureauCommission)}</p>
+              </div>
+              <div className="bg-paper p-3">
+                <p className="text-xs font-semibold text-muted">Bureau Advances</p>
+                <p className="tabular mt-0.5 text-lg font-semibold text-navy-900">₹{formatIndianAmount(summary.bureauAdvances)}</p>
+              </div>
+              <div className="bg-paper p-3">
+                <p className="text-xs font-semibold text-muted">Total Payable by Bureau</p>
+                <p className="tabular mt-0.5 text-lg font-semibold text-teal-700">₹{formatIndianAmount(summary.totalPayableBureau)}</p>
               </div>
             </div>
 
@@ -596,19 +648,20 @@ export function BillGenerator({
                   <Th>Staff Name</Th>
                   <Th>Bill Type</Th>
                   <Th>Mode</Th>
-                  <Th className="text-right">Days</Th>
-                  <Th className="text-right">Daily Fee</Th>
-                  <Th className="text-right">Comm/Day</Th>
-                  <Th className="text-right">Adj (₹)</Th>
-                  <Th className="text-right">Staff Share</Th>
-                  <Th className="text-right">Bureau</Th>
-                  <Th className="text-right">Total Payable</Th>
+                  <Th className="text-right">Duties</Th>
+                  <Th className="text-right">Total Due</Th>
+                  <Th className="text-right">Client Adv</Th>
+                  <Th className="text-right">Balance</Th>
+                  <Th className="text-right">Day Staff</Th>
+                  <Th className="text-right">Night Staff</Th>
+                  <Th className="text-right">Bureau Total</Th>
                   <Th className="text-right">More</Th>
                 </tr>
               </thead>
               <tbody>
                 {bills.map((bill) => {
                   const calc = computeBill(bill);
+                  const isStructured = Boolean(bill.dayAccount || bill.nightAccount);
                   return (
                     <tr key={bill.id} className={editingId === bill.id ? "bg-teal-50/40" : undefined}>
                       <Td className="whitespace-nowrap">
@@ -679,9 +732,9 @@ export function BillGenerator({
                           onChange={(e) => updateBill(bill.id, { dutyType: e.target.value as BillDutyType })}
                           className="h-8 rounded border border-line-strong bg-paper px-2 text-xs font-semibold text-navy-900 focus:border-teal-600 focus:outline-none"
                         >
-                          <option value="12hr">12 hrs</option>
+                          <option value="12hr">12 hrs × 1</option>
+                          <option value="12hr_day_night">12 hrs × 2</option>
                           <option value="24hr">24 hrs</option>
-                          <option value="12hr_day_night">12 hrs Day + Night</option>
                         </select>
                       </Td>
                       <Td>
@@ -695,61 +748,44 @@ export function BillGenerator({
                           <option value="Cash">Cash</option>
                         </select>
                       </Td>
-                      <Td className="w-20">
-                        <input
-                          type="number"
-                          min={0}
-                          aria-label="Net working days"
-                          value={calc.netWorkingDays}
-                          onChange={(e) => {
-                            const days = Math.max(0, Math.floor(Number(e.target.value) || 0));
-                            if (days === 0) {
-                              updateBill(bill.id, { leaveDays: calc.primaryDutyDays });
-                            } else {
-                              updateBill(bill.id, {
-                                primaryEndDate: addDaysIso(bill.primaryStartDate, days - 1),
-                                leaveDays: 0,
-                              });
-                            }
-                          }}
-                          className={`${CELL_INPUT_CLASS} tabular text-right`}
-                        />
+                      <Td className="tabular whitespace-nowrap text-right text-xs text-navy-900">
+                        {isStructured ? (
+                          <span>
+                            {calc.dayDuties > 0 ? `${calc.dayDuties}D` : ""}
+                            {calc.dayDuties > 0 && calc.nightDuties > 0 ? " / " : ""}
+                            {calc.nightDuties > 0 ? `${calc.nightDuties}N` : ""}
+                            {calc.dayDuties === 0 && calc.nightDuties === 0 ? "0" : ""}
+                          </span>
+                        ) : (
+                          <input
+                            type="number"
+                            min={0}
+                            aria-label="Net working days"
+                            value={calc.netWorkingDays}
+                            onChange={(e) => {
+                              const days = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                              if (days === 0) {
+                                updateBill(bill.id, { leaveDays: calc.primaryDutyDays });
+                              } else {
+                                updateBill(bill.id, {
+                                  primaryEndDate: addDaysIso(bill.primaryStartDate, days - 1),
+                                  leaveDays: 0,
+                                });
+                              }
+                            }}
+                            className={`${CELL_INPUT_CLASS} w-16 tabular text-right`}
+                          />
+                        )}
                       </Td>
-                      <Td className="w-24">
-                        <input
-                          type="number"
-                          min={0}
-                          aria-label="Total daily fee"
-                          value={bill.totalDailyFee}
-                          onChange={(e) => updateBill(bill.id, { totalDailyFee: Math.max(0, Number(e.target.value) || 0) })}
-                          className={`${CELL_INPUT_CLASS} tabular text-right`}
-                        />
+                      <Td className="tabular whitespace-nowrap text-right">₹{formatIndianAmount(calc.totalDueAmount)}</Td>
+                      <Td className="tabular whitespace-nowrap text-right">₹{formatIndianAmount(calc.advancesPaidByClient)}</Td>
+                      <Td className="tabular whitespace-nowrap text-right font-semibold text-teal-700">
+                        ₹{formatIndianAmount(calc.balance)}
                       </Td>
-                      <Td className="w-24">
-                        <input
-                          type="number"
-                          min={0}
-                          aria-label="Bureau commission per day"
-                          value={bill.bureauCommissionPerDay}
-                          onChange={(e) =>
-                            updateBill(bill.id, { bureauCommissionPerDay: Math.max(0, Number(e.target.value) || 0) })
-                          }
-                          className={`${CELL_INPUT_CLASS} tabular text-right`}
-                        />
-                      </Td>
-                      <Td className="w-24">
-                        <input
-                          type="number"
-                          aria-label="Adjustments or advance"
-                          value={bill.adjustments}
-                          onChange={(e) => updateBill(bill.id, { adjustments: Number(e.target.value) || 0 })}
-                          className={`${CELL_INPUT_CLASS} tabular text-right`}
-                        />
-                      </Td>
-                      <Td className="tabular whitespace-nowrap text-right">₹{formatIndianAmount(calc.totalStaffShare)}</Td>
-                      <Td className="tabular whitespace-nowrap text-right">₹{formatIndianAmount(calc.bureauCommissionTotal)}</Td>
+                      <Td className="tabular whitespace-nowrap text-right">₹{formatIndianAmount(calc.payableToDayStaff)}</Td>
+                      <Td className="tabular whitespace-nowrap text-right">₹{formatIndianAmount(calc.payableToNightStaff)}</Td>
                       <Td className="tabular whitespace-nowrap text-right font-semibold text-navy-900">
-                        ₹{formatIndianAmount(calc.grandTotalPayable)}
+                        ₹{formatIndianAmount(calc.totalPayableByBureau)}
                       </Td>
                       <Td className="text-right">
                         <Button

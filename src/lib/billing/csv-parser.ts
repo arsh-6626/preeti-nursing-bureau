@@ -1,4 +1,11 @@
-import { calculateInclusiveDays, deriveBillingMonth, type BillDutyType, type BillRecord, type PaymentMode } from "./bill-types";
+import {
+  calculateInclusiveDays,
+  deriveBillingMonth,
+  type BillDutyType,
+  type BillRecord,
+  type PaymentMode,
+  type ShiftAccount,
+} from "./bill-types";
 
 export interface ParseDefaults {
   bureauName: string;
@@ -155,6 +162,39 @@ interface ColumnMap {
   nightWorkingDays: number;
   nightGrossAmount: number;
   staffName: number;
+
+  // 35-column structured account headers
+  atStaffDay: number;
+  atCommDay: number;
+  atDayTotal: number;
+  atStaffNight: number;
+  atCommNight: number;
+  atNightTotal: number;
+  dayDuties: number;
+  nightDuties: number;
+  dayGross: number;
+  nightGross: number;
+  clientGross: number;
+  clientAdvances: number;
+  netPayableClient: number;
+  dayCommission: number;
+  nightCommission: number;
+  totalCommission: number;
+  bureauAdvances: number;
+  payableToBureau: number;
+  payableToStaff: number;
+  staffNameDay: number;
+  dayGrossPay: number;
+  dayAdvClient: number;
+  dayAdvBureau: number;
+  dayStaffNet: number;
+  staffNameNight: number;
+  nightGrossPay: number;
+  nightAdvClient: number;
+  nightAdvBureau: number;
+  nightStaffNet: number;
+
+  isStructuredAccountFormat: boolean;
   maxKnownIndex: number;
 }
 
@@ -172,18 +212,78 @@ function detectColumns(headerRow: string[]): ColumnMap | null {
     return -1;
   };
 
-  const customerName = findCol(["customername", "clientname", "customer", "client", "name"], ["staff", "account"]);
+  // Skip group banner rows like "CLIENT | CONTACT & DUTY INFO | DAILY RATES (@) | ..."
+  if (norm.some((h) => h === "contactdutyinfo" || h === "clientaccount" || h === "bureauaccount" || h === "daystaffaccount")) {
+    return null;
+  }
+
+  const customerName = findCol(
+    ["customername", "clientname", "customer", "client", "name"],
+    ["staff", "account", "adv", "gross", "payable"],
+  );
   if (customerName === -1) return null;
 
   const serialNo = findCol(["sno", "slno", "serial", "#"]);
   const phoneNumber = findCol(["phonenumber", "phone", "contact", "mobile"]);
   const address = findCol(["address", "addr"]);
+  const paymentMode = findCol(["modeofpayment", "paymentmode", "mode"]);
+  const dutyType = findCol(["dutytype", "shifttype"]);
+
+  // New 35-column structured account headers
+  const atStaffDay = findCol(["@staffday", "staffdayrate"]);
+  const atCommDay = findCol(["@commday", "commdayrate"]);
+  const atDayTotal = findCol(["@daytotal", "daytotalrate"]);
+  const atStaffNight = findCol(["@staffnight", "staffnightrate"]);
+  const atCommNight = findCol(["@commnight", "commnightrate"]);
+  const atNightTotal = findCol(["@nighttotal", "nighttotalrate"]);
+
+  const dayDuties = findCol(["dayduties", "dayworkingdays"]);
+  const nightDuties = findCol(["nightduties", "nightworkingdays"]);
+
+  const dayGross = findCol(["daygross"], ["pay"]);
+  const nightGross = findCol(["nightgross"], ["pay"]);
+  const clientGross = findCol(["clientgross"]);
+  const clientAdvances = findCol(["clientadvances", "totaladvancebyclient", "advancebyclient"], ["day", "night"]);
+  const netPayableClient = findCol(["netpayableclient"]);
+
+  const dayCommission = findCol(["daycommission", "daycomm"]);
+  const nightCommission = findCol(["nightcommission", "nightcomm"]);
+  const totalCommission = findCol(["totalcommission", "totalcomm"]);
+  const bureauAdvances = findCol(["bureauadvances", "bureauadvance"], ["day", "night"]);
+  const payableToBureau = findCol(["payabletobureau", "totalamountpayabletobureau"]);
+  const payableToStaff = findCol(["payabletostaff", "totalamountpayabletostaff"]);
+
+  const staffNameDay = findCol(["staffnameday"]);
+  const dayGrossPay = findCol(["daygrosspay"]);
+  const dayAdvClient = findCol(["dayadvclient"]);
+  const dayAdvBureau = findCol(["dayadvbureau"]);
+  const dayStaffNet = findCol(["daystaffnet"]);
+
+  const staffNameNight = findCol(["staffnamenight"]);
+  const nightGrossPay = findCol(["nightgrosspay"]);
+  const nightAdvClient = findCol(["nightadvclient"]);
+  const nightAdvBureau = findCol(["nightadvbureau"]);
+  const nightStaffNet = findCol(["nightstaffnet"]);
+
+  const isStructuredAccountFormat =
+    atStaffDay >= 0 ||
+    atStaffNight >= 0 ||
+    dayDuties >= 0 ||
+    nightDuties >= 0 ||
+    clientGross >= 0 ||
+    staffNameDay >= 0 ||
+    staffNameNight >= 0 ||
+    dayStaffNet >= 0 ||
+    nightStaffNet >= 0;
+
+  // Legacy / generic columns
   const rate = findCol(["@", "rate", "dailyfee", "totaldailyfee"], ["day", "night"]);
-  const numDays = findCol(["noofdays", "numberofdays", "dutydays", "primarydays", "days"], ["working", "night", "leave"]);
+  const numDays = findCol(["noofdays", "numberofdays", "dutydays", "primarydays", "days"], ["working", "night", "day", "leave"]);
   const numLeaves = findCol(["noofleaves", "numberofleaves", "leaves", "daysoff", "leavedays"]);
-  const totalAmount = findCol(["totalamount", "total"], ["payabletobureau", "payabletostaff", "staff", "advance", "gross"]);
-  const advanceByClient = findCol(["totaladvancebyclient", "advancebyclient", "clientadvance"], ["preeti", "bureau", "day", "night"]);
+  const totalAmount = findCol(["totalamount", "total"], ["payabletobureau", "payabletostaff", "staff", "advance", "gross", "comm", "day", "night"]);
+  const advanceByClient = clientAdvances;
   const commission = findCol([
+    "totalcommission",
     "totalamountpayabletobureau",
     "payabletobureau",
     "bureauamount",
@@ -191,22 +291,20 @@ function detectColumns(headerRow: string[]): ColumnMap | null {
     "commission",
     "bureaucommission",
   ]);
-  const payableAmount = findCol(["payableamount", "netpayable"], ["bureau", "staff"]);
+  const payableAmount = findCol(["netpayableclient", "payableamount", "netpayable"], ["bureau", "staff"]);
   const staffAmount = findCol(
     ["totalstaffamount", "totalamountpayabletostaff", "payabletostaff", "staffamount", "stafffees", "staffshare", "staff"],
-    ["staffname", "staffday", "staffnight", "daystaff", "nightstaff"],
+    ["staffname", "staffday", "staffnight", "daystaff", "nightstaff", "@"],
   );
-  const paymentMode = findCol(["modeofpayment", "paymentmode", "mode"]);
-  const dutyType = findCol(["dutytype", "shifttype"]);
-  const staffDay = findCol(["staffday", "daystaff"]);
-  const dayRate = findCol(["dayrate"]);
-  const dayWorkingDays = findCol(["dayworkingdays"]);
-  const dayGrossAmount = findCol(["daygrossamount"]);
-  const staffNight = findCol(["staffnight", "nightstaff"]);
-  const nightRate = findCol(["nightrate"]);
-  const nightWorkingDays = findCol(["nightworkingdays"]);
-  const nightGrossAmount = findCol(["nightgrossamount"]);
-  const staffName = findCol(["staffname", "caregiver", "primarystaff"]);
+  const staffDay = staffNameDay >= 0 ? staffNameDay : findCol(["staffday", "daystaff"], ["@", "net", "pay", "adv", "rate"]);
+  const dayRate = atDayTotal >= 0 ? atDayTotal : findCol(["dayrate"]);
+  const dayWorkingDays = dayDuties;
+  const dayGrossAmount = dayGross >= 0 ? dayGross : findCol(["daygrossamount"]);
+  const staffNight = staffNameNight >= 0 ? staffNameNight : findCol(["staffnight", "nightstaff"], ["@", "net", "pay", "adv", "rate"]);
+  const nightRate = atNightTotal >= 0 ? atNightTotal : findCol(["nightrate"]);
+  const nightWorkingDays = nightDuties;
+  const nightGrossAmount = nightGross >= 0 ? nightGross : findCol(["nightgrossamount"]);
+  const staffName = findCol(["staffname", "caregiver", "primarystaff"], ["day", "night"]);
 
   const indices = [
     serialNo,
@@ -232,7 +330,39 @@ function detectColumns(headerRow: string[]): ColumnMap | null {
     nightWorkingDays,
     nightGrossAmount,
     staffName,
+    atStaffDay,
+    atCommDay,
+    atDayTotal,
+    atStaffNight,
+    atCommNight,
+    atNightTotal,
+    dayDuties,
+    nightDuties,
+    dayGross,
+    nightGross,
+    clientGross,
+    clientAdvances,
+    netPayableClient,
+    dayCommission,
+    nightCommission,
+    totalCommission,
+    bureauAdvances,
+    payableToBureau,
+    payableToStaff,
+    staffNameDay,
+    dayGrossPay,
+    dayAdvClient,
+    dayAdvBureau,
+    dayStaffNet,
+    staffNameNight,
+    nightGrossPay,
+    nightAdvClient,
+    nightAdvBureau,
+    nightStaffNet,
   ].filter((i) => i >= 0);
+
+  // Require at least 2 recognized columns to avoid matching random text rows
+  if (indices.length < 2) return null;
 
   return {
     serialNo,
@@ -258,6 +388,36 @@ function detectColumns(headerRow: string[]): ColumnMap | null {
     nightWorkingDays,
     nightGrossAmount,
     staffName,
+    atStaffDay,
+    atCommDay,
+    atDayTotal,
+    atStaffNight,
+    atCommNight,
+    atNightTotal,
+    dayDuties,
+    nightDuties,
+    dayGross,
+    nightGross,
+    clientGross,
+    clientAdvances,
+    netPayableClient,
+    dayCommission,
+    nightCommission,
+    totalCommission,
+    bureauAdvances,
+    payableToBureau,
+    payableToStaff,
+    staffNameDay,
+    dayGrossPay,
+    dayAdvClient,
+    dayAdvBureau,
+    dayStaffNet,
+    staffNameNight,
+    nightGrossPay,
+    nightAdvClient,
+    nightAdvBureau,
+    nightStaffNet,
+    isStructuredAccountFormat,
     maxKnownIndex: indices.length > 0 ? Math.max(...indices) : 0,
   };
 }
@@ -270,10 +430,17 @@ function addDays(isoDate: string, daysToAdd: number): string {
 }
 
 function parseDutyType(raw: string, hasDayAndNightStaff: boolean): BillDutyType {
-  if (hasDayAndNightStaff) return "12hr_day_night";
   const lower = raw.trim().toLowerCase();
-  if (/day.*night|night.*day|12\s*\+\s*12|dual/.test(lower)) return "12hr_day_night";
-  if (/\b12\b/.test(lower)) return "12hr";
+  if (/12\s*(?:hr|hrs|hour|hours)?\s*(?:double|[*x×]\s*2|\+\s*12)|day.*night|night.*day|dual/.test(lower)) {
+    return "12hr_day_night";
+  }
+  if (/24\s*(?:hr|hrs|hour|hours)?\b|full\s*day/.test(lower)) {
+    return "24hr";
+  }
+  if (/12\s*(?:hr|hrs|hour|hours)?\s*(?:single|[*x×]\s*1)?\b/.test(lower)) {
+    return "12hr";
+  }
+  if (hasDayAndNightStaff) return "12hr_day_night";
   return "24hr";
 }
 
@@ -323,6 +490,36 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
     nightWorkingDays: -1,
     nightGrossAmount: -1,
     staffName: 9,
+    atStaffDay: -1,
+    atCommDay: -1,
+    atDayTotal: -1,
+    atStaffNight: -1,
+    atCommNight: -1,
+    atNightTotal: -1,
+    dayDuties: -1,
+    nightDuties: -1,
+    dayGross: -1,
+    nightGross: -1,
+    clientGross: -1,
+    clientAdvances: -1,
+    netPayableClient: -1,
+    dayCommission: -1,
+    nightCommission: -1,
+    totalCommission: -1,
+    bureauAdvances: -1,
+    payableToBureau: -1,
+    payableToStaff: -1,
+    staffNameDay: -1,
+    dayGrossPay: -1,
+    dayAdvClient: -1,
+    dayAdvBureau: -1,
+    dayStaffNet: -1,
+    staffNameNight: -1,
+    nightGrossPay: -1,
+    nightAdvClient: -1,
+    nightAdvBureau: -1,
+    nightStaffNet: -1,
+    isStructuredAccountFormat: false,
     maxKnownIndex: 9,
   };
 
@@ -348,6 +545,146 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
 
     const phone = map.phoneNumber >= 0 ? (row[map.phoneNumber] ?? "").trim() : "";
     const address = map.address >= 0 ? (row[map.address] ?? "").trim() : "";
+    const modeRaw = map.paymentMode >= 0 ? row[map.paymentMode] : "";
+    const dutyTypeRaw = map.dutyType >= 0 ? (row[map.dutyType] ?? "").trim() : "";
+
+    const extraNotes = [
+      ...row
+        .slice(map.maxKnownIndex + 1)
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ];
+
+    if (map.isStructuredAccountFormat) {
+      const readNum = (idx: number) => (idx >= 0 ? parseIndianNumber(row[idx]) : null);
+      const readStr = (idx: number) => (idx >= 0 ? (row[idx] ?? "").trim() : "");
+
+      const dDuties = readNum(map.dayDuties) ?? 0;
+      const dStaffRate = readNum(map.atStaffDay) ?? 0;
+      const dCommRate = readNum(map.atCommDay) ?? 0;
+      const dTotalRate = readNum(map.atDayTotal) ?? (dStaffRate + dCommRate);
+      const dGross = readNum(map.dayGross) ?? (dDuties * dTotalRate);
+      const dStaffName = readStr(map.staffNameDay) || readStr(map.staffDay);
+      const dGrossPay = readNum(map.dayGrossPay) ?? (dDuties * dStaffRate);
+      const dCommTotal = readNum(map.dayCommission) ?? (dDuties * dCommRate);
+      const dAdvClient = readNum(map.dayAdvClient) ?? 0;
+      const dAdvBureau = readNum(map.dayAdvBureau) ?? 0;
+      const dStaffNet = readNum(map.dayStaffNet) ?? (dGrossPay - dAdvClient - dAdvBureau);
+
+      const nDuties = readNum(map.nightDuties) ?? 0;
+      const nStaffRate = readNum(map.atStaffNight) ?? 0;
+      const nCommRate = readNum(map.atCommNight) ?? 0;
+      const nTotalRate = readNum(map.atNightTotal) ?? (nStaffRate + nCommRate);
+      const nGross = readNum(map.nightGross) ?? (nDuties * nTotalRate);
+      const nStaffName = readStr(map.staffNameNight) || readStr(map.staffNight);
+      const nGrossPay = readNum(map.nightGrossPay) ?? (nDuties * nStaffRate);
+      const nCommTotal = readNum(map.nightCommission) ?? (nDuties * nCommRate);
+      const nAdvClient = readNum(map.nightAdvClient) ?? 0;
+      const nAdvBureau = readNum(map.nightAdvBureau) ?? 0;
+      const nStaffNet = readNum(map.nightStaffNet) ?? (nGrossPay - nAdvClient - nAdvBureau);
+
+      const csvClientAdv = readNum(map.clientAdvances) ?? (dAdvClient + nAdvClient);
+      const csvBureauAdv = readNum(map.bureauAdvances) ?? (dAdvBureau + nAdvBureau);
+
+      const hasDay = dDuties > 0 || dGross > 0 || dTotalRate > 0 || Boolean(dStaffName);
+      const hasNight = nDuties > 0 || nGross > 0 || nTotalRate > 0 || Boolean(nStaffName);
+
+      const dayAccount: ShiftAccount | undefined = hasDay
+        ? {
+            staffName: dStaffName,
+            staffDailyRate: dStaffRate,
+            commissionDailyRate: dCommRate,
+            totalDailyRate: dTotalRate,
+            duties: dDuties,
+            grossAmount: dGross,
+            staffGrossPay: dGrossPay,
+            commissionTotal: dCommTotal,
+            clientAdvance: dAdvClient,
+            bureauAdvance: dAdvBureau,
+            staffNetPay: dStaffNet,
+          }
+        : undefined;
+
+      const nightAccount: ShiftAccount | undefined = hasNight
+        ? {
+            staffName: nStaffName,
+            staffDailyRate: nStaffRate,
+            commissionDailyRate: nCommRate,
+            totalDailyRate: nTotalRate,
+            duties: nDuties,
+            grossAmount: nGross,
+            staffGrossPay: nGrossPay,
+            commissionTotal: nCommTotal,
+            clientAdvance: nAdvClient,
+            bureauAdvance: nAdvBureau,
+            staffNetPay: nStaffNet,
+          }
+        : undefined;
+
+      const dutyType = parseDutyType(dutyTypeRaw, hasDay && hasNight);
+      const staffEntries: { name: string; rate: number; days: number; grossAmount: number }[] = [];
+      if (dayAccount) {
+        staffEntries.push({
+          name: dayAccount.staffName || "Day Staff",
+          rate: dayAccount.totalDailyRate,
+          days: dayAccount.duties,
+          grossAmount: dayAccount.grossAmount,
+        });
+      }
+      if (nightAccount) {
+        staffEntries.push({
+          name: nightAccount.staffName || "Night Staff",
+          rate: nightAccount.totalDailyRate,
+          days: nightAccount.duties,
+          grossAmount: nightAccount.grossAmount,
+        });
+      }
+
+      const staffNameCombined = [dayAccount?.staffName, nightAccount?.staffName].filter(Boolean).join(" / ");
+      const maxDuties = Math.max(dDuties, nDuties, 0);
+      const primaryStartDate = defaults.primaryStartDate;
+      const primaryEndDate = maxDuties > 0 ? addDays(primaryStartDate, maxDuties - 1) : defaults.primaryEndDate;
+
+      const warnings: string[] = [];
+      if (!hasDay && !hasNight) {
+        warnings.push("No day or night duty values found in CSV row.");
+      }
+
+      bills.push({
+        id: `bill-${r}-${bills.length + 1}`,
+        serialNo: serialRaw || String(bills.length + 1),
+        bureauName: defaults.bureauName,
+        paymentMode: parsePaymentMode(modeRaw),
+        primaryStartDate,
+        primaryEndDate,
+        billingMonth: deriveBillingMonth(primaryStartDate),
+        clientName: customerName,
+        clientAddress: address,
+        clientContact: phone,
+        dutyType,
+        primaryStaffName: staffNameCombined || "Assigned Staff",
+        primaryStaffContact: "",
+        totalDailyFee: dutyType === "12hr_day_night" ? dTotalRate + nTotalRate : dTotalRate || nTotalRate,
+        bureauCommissionPerDay: dutyType === "12hr_day_night" ? dCommRate + nCommRate : dCommRate || nCommRate,
+        leaveStartDate: "",
+        leaveEndDate: "",
+        leaveDays: 0,
+        replacementStaffName: "",
+        replacementStartDate: "",
+        replacementEndDate: "",
+        replacementDays: 0,
+        adjustments: csvClientAdv > 0 ? -Math.abs(csvClientAdv) : 0,
+        dayAccount,
+        nightAccount,
+        clientAdvances: csvClientAdv,
+        bureauAdvances: csvBureauAdv,
+        staffEntries: staffEntries.length > 0 ? staffEntries : undefined,
+        notes: extraNotes,
+        warnings,
+      });
+      continue;
+    }
+
     const rateRaw = map.rate >= 0 ? row[map.rate] : "";
     const numDaysRaw = map.numDays >= 0 ? row[map.numDays] : "";
     const numLeavesRaw = map.numLeaves >= 0 ? row[map.numLeaves] : "";
@@ -356,8 +693,6 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
     const staffAmountRaw = map.staffAmount >= 0 ? row[map.staffAmount] : "";
     const commissionRaw = map.commission >= 0 ? row[map.commission] : "";
     const payableRaw = map.payableAmount >= 0 ? row[map.payableAmount] : "";
-    const modeRaw = map.paymentMode >= 0 ? row[map.paymentMode] : "";
-    const dutyTypeRaw = map.dutyType >= 0 ? (row[map.dutyType] ?? "").trim() : "";
     const staffDayRaw = map.staffDay >= 0 ? (row[map.staffDay] ?? "").trim() : "";
     const staffNightRaw = map.staffNight >= 0 ? (row[map.staffNight] ?? "").trim() : "";
     const staffNameCol = map.staffName >= 0 ? (row[map.staffName] ?? "").trim() : "";
@@ -383,13 +718,6 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
     const combinedDayNight = [staffDayRaw, staffNightRaw].filter(Boolean).join(" / ");
     const staffName = combinedDayNight || staffNameCol;
     const dutyType = parseDutyType(dutyTypeRaw, Boolean(staffDayRaw && staffNightRaw));
-
-    const extraNotes = [
-      ...row
-        .slice(map.maxKnownIndex + 1)
-        .map((s) => s.trim())
-        .filter(Boolean),
-    ];
 
     const parsedRate = parseRateExpression(rateRaw);
     const csvDaysRaw = parseIndianNumber(numDaysRaw);
