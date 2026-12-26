@@ -135,6 +135,7 @@ describe("35-column structured CSV/TSV billing format", () => {
     expect(calc.bureauCommission).toBe(5200);
     expect(calc.bureauAdvances).toBe(5000);
     expect(calc.totalPayableToBureau).toBe(10200);
+    expect(calc.totalAmountPayable).toBe(42100);
 
     // Row 2: 12 hr single -> 12hr
     const singleBill = result.bills[1];
@@ -148,6 +149,7 @@ describe("35-column structured CSV/TSV billing format", () => {
     expect(singleCalc.bureauCommission).toBe(2500);
     expect(singleCalc.bureauAdvances).toBe(500);
     expect(singleCalc.totalPayableToBureau).toBe(3000);
+    expect(singleCalc.totalAmountPayable).toBe(19500);
 
     // Row 3: 24 hr -> 24hr (day staff works 24 hrs, no night staff)
     const fullBill = result.bills[2];
@@ -162,6 +164,7 @@ describe("35-column structured CSV/TSV billing format", () => {
     expect(fullCalc.bureauCommission).toBe(3000);
     expect(fullCalc.bureauAdvances).toBe(2000);
     expect(fullCalc.totalPayableToBureau).toBe(5000);
+    expect(fullCalc.totalAmountPayable).toBe(35000);
   });
 
   it("handles 12 hr single with only night staff filled", () => {

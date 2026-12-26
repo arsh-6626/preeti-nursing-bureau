@@ -603,21 +603,25 @@ export function buildCustomerBillPdf(
     },
   });
 
-  // Highlighted Balance Bar
+  // Highlighted Total Amount Payable Bar (Balance + Total Payable to Bureau)
   const totalBarY = getLastTableY(doc, 210) + 3.5;
+  const finalTotalPayable = isStructured
+    ? calc.totalAmountPayable
+    : Math.round((calc.balance + calc.totalPayableToBureau) * 100) / 100;
+
   doc.setFillColor(...template.tintBg);
   doc.setDrawColor(...accent);
   doc.setLineWidth(0.55);
   doc.roundedRect(margin, totalBarY, contentWidth, 13.5, 2, 2, "FD");
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(11.5);
+  doc.setFontSize(11);
   doc.setTextColor(...ink);
-  doc.text("Balance Payable (Client)", margin + 5, totalBarY + 8.6);
+  doc.text("Total Amount Payable (Balance + Payable to Bureau)", margin + 5, totalBarY + 8.6);
 
   doc.setFontSize(14);
   doc.setTextColor(...accent);
-  doc.text(rs(calc.balance), pageWidth - margin - 5, totalBarY + 8.9, { align: "right" });
+  doc.text(rs(finalTotalPayable), pageWidth - margin - 5, totalBarY + 8.9, { align: "right" });
 
   if (bill.notes.length > 0) {
     doc.setFont("helvetica", "normal");
