@@ -134,7 +134,7 @@ describe("35-column structured CSV/TSV billing format", () => {
     expect(calc.payableToNightStaff).toBe(12700);
     expect(calc.bureauCommission).toBe(5200);
     expect(calc.bureauAdvances).toBe(5000);
-    expect(calc.totalPayableByBureau).toBe(10200);
+    expect(calc.totalPayableToBureau).toBe(10200);
 
     // Row 2: 12 hr single -> 12hr
     const singleBill = result.bills[1];
@@ -147,7 +147,7 @@ describe("35-column structured CSV/TSV billing format", () => {
     expect(singleCalc.payableToNightStaff).toBe(0);
     expect(singleCalc.bureauCommission).toBe(2500);
     expect(singleCalc.bureauAdvances).toBe(500);
-    expect(singleCalc.totalPayableByBureau).toBe(3000);
+    expect(singleCalc.totalPayableToBureau).toBe(3000);
 
     // Row 3: 24 hr -> 24hr (day staff works 24 hrs, no night staff)
     const fullBill = result.bills[2];
@@ -161,7 +161,7 @@ describe("35-column structured CSV/TSV billing format", () => {
     expect(fullCalc.payableToNightStaff).toBe(0);
     expect(fullCalc.bureauCommission).toBe(3000);
     expect(fullCalc.bureauAdvances).toBe(2000);
-    expect(fullCalc.totalPayableByBureau).toBe(5000);
+    expect(fullCalc.totalPayableToBureau).toBe(5000);
   });
 
   it("handles 12 hr single with only night staff filled", () => {
@@ -190,7 +190,7 @@ describe("35-column structured CSV/TSV billing format", () => {
     expect(calc.payableToNightStaff).toBe(10500);
     expect(calc.bureauCommission).toBe(2000);
     expect(calc.bureauAdvances).toBe(500);
-    expect(calc.totalPayableByBureau).toBe(2500);
+    expect(calc.totalPayableToBureau).toBe(2500);
   });
 
   it("generates distinct PDFs for 12hr x1, 12hr x2, and 24hr bills", () => {
@@ -246,7 +246,7 @@ describe("35-column structured CSV/TSV billing format", () => {
     expect(calc.payableToNightStaff).toBe(12700);
     expect(calc.bureauCommission).toBe(5200);
     expect(calc.bureauAdvances).toBe(5000);
-    expect(calc.totalPayableByBureau).toBe(10200);
+    expect(calc.totalPayableToBureau).toBe(10200);
   });
 
   it("parses Account Name column and resolves distinct payment details per bill", () => {

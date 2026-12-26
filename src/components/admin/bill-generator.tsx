@@ -193,7 +193,7 @@ export function BillGenerator({
       payableNightStaff += calc.payableToNightStaff;
       bureauCommission += calc.bureauCommission;
       bureauAdvances += calc.bureauAdvances;
-      totalPayableBureau += calc.totalPayableByBureau;
+      totalPayableBureau += calc.totalPayableToBureau;
       if (bill.paymentMode === "Online") onlineCount++;
       else cashCount++;
     }
@@ -598,8 +598,8 @@ export function BillGenerator({
                 <strong className="tabular text-navy-900">₹{formatIndianAmount(editingCalc.bureauAdvances)}</strong>
               </div>
               <div>
-                <span className="block text-xs text-muted">Total Payable by Bureau</span>
-                <strong className="tabular text-teal-700">₹{formatIndianAmount(editingCalc.totalPayableByBureau)}</strong>
+                <span className="block text-xs text-muted">Total Payable to Bureau</span>
+                <strong className="tabular text-teal-700">₹{formatIndianAmount(editingCalc.totalPayableToBureau)}</strong>
               </div>
             </div>
           </div>
@@ -657,7 +657,7 @@ export function BillGenerator({
                 <p className="tabular mt-0.5 text-lg font-semibold text-navy-900">₹{formatIndianAmount(summary.bureauAdvances)}</p>
               </div>
               <div className="bg-paper p-3">
-                <p className="text-xs font-semibold text-muted">Total Payable by Bureau</p>
+                <p className="text-xs font-semibold text-muted">Total Payable to Bureau</p>
                 <p className="tabular mt-0.5 text-lg font-semibold text-teal-700">₹{formatIndianAmount(summary.totalPayableBureau)}</p>
               </div>
             </div>
@@ -833,7 +833,7 @@ export function BillGenerator({
                       <Td className="tabular whitespace-nowrap text-right">₹{formatIndianAmount(calc.payableToDayStaff)}</Td>
                       <Td className="tabular whitespace-nowrap text-right">₹{formatIndianAmount(calc.payableToNightStaff)}</Td>
                       <Td className="tabular whitespace-nowrap text-right font-semibold text-navy-900">
-                        ₹{formatIndianAmount(calc.totalPayableByBureau)}
+                        ₹{formatIndianAmount(calc.totalPayableToBureau)}
                       </Td>
                       <Td className="text-right">
                         <Button

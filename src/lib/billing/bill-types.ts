@@ -108,7 +108,7 @@ export interface ComputedBill {
   payableToNightStaff: number;
   bureauCommission: number;
   bureauAdvances: number;
-  totalPayableByBureau: number;
+  totalPayableToBureau: number;
 
   // Derived Day / Night account totals (populated when structured accounts exist)
   dayGross: number;
@@ -258,7 +258,7 @@ export function computeBill(bill: BillRecord): ComputedBill {
   const advancesPaidByClient = round2((bill.clientAdvances ?? 0) + clientAdvFromAdj);
   const balance = round2(totalDueAmount - advancesPaidByClient);
   const bureauAdvances = round2(bill.bureauAdvances ?? 0);
-  const totalPayableByBureau = round2(bureauCommissionTotal + bureauAdvances);
+  const totalPayableToBureau = round2(bureauCommissionTotal + bureauAdvances);
 
   return {
     staffDailyRate: round2(staffDailyRate),
@@ -281,7 +281,7 @@ export function computeBill(bill: BillRecord): ComputedBill {
     payableToNightStaff: 0,
     bureauCommission: bureauCommissionTotal,
     bureauAdvances,
-    totalPayableByBureau,
+    totalPayableToBureau,
 
     dayGross: totalDueAmount,
     nightGross: 0,
@@ -336,7 +336,7 @@ function computeStructuredBill(bill: BillRecord): ComputedBill {
   const bureauCommission = round2(dayCommissionTotal + nightCommissionTotal);
   const sumBureauAdv = round2(dayAdvBureau + nightAdvBureau);
   const bureauAdvances = sumBureauAdv > 0 ? sumBureauAdv : round2(safeNonNeg(bill.bureauAdvances));
-  const totalPayableByBureau = round2(bureauCommission + bureauAdvances);
+  const totalPayableToBureau = round2(bureauCommission + bureauAdvances);
 
   const totalStaffNet = round2(payableToDayStaff + payableToNightStaff);
   const totalDuties = dayDuties + nightDuties;
@@ -381,7 +381,7 @@ function computeStructuredBill(bill: BillRecord): ComputedBill {
     payableToNightStaff,
     bureauCommission,
     bureauAdvances,
-    totalPayableByBureau,
+    totalPayableToBureau,
 
     dayGross,
     nightGross,

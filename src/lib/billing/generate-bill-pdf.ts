@@ -559,9 +559,9 @@ export function buildCustomerBillPdf(
       rs(calc.bureauAdvances),
     ],
     [
-      "Total Payable by Bureau",
-      "Bureau Commission + Bureau Advances",
-      rs(calc.totalPayableByBureau),
+      "Total Payable to Bureau",
+      "Bureau Commission + Bureau Advances (Bureau Charge)",
+      rs(calc.totalPayableToBureau),
     ],
   );
 
