@@ -571,26 +571,36 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
       const dDuties = readNum(map.dayDuties) ?? 0;
       const dStaffRate = readNum(map.atStaffDay) ?? 0;
       const dCommRate = readNum(map.atCommDay) ?? 0;
-      const dTotalRate = readNum(map.atDayTotal) ?? (dStaffRate + dCommRate);
-      const dGross = readNum(map.dayGross) ?? (dDuties * dTotalRate);
+      const dTotalRateRaw = readNum(map.atDayTotal);
+      const dTotalRate = dTotalRateRaw !== null && dTotalRateRaw > 0 ? dTotalRateRaw : (dStaffRate + dCommRate);
+      const dGrossRaw = readNum(map.dayGross);
+      const dGross = dGrossRaw !== null && dGrossRaw > 0 ? dGrossRaw : (dDuties * dTotalRate);
       const dStaffName = readStr(map.staffNameDay) || readStr(map.staffDay);
-      const dGrossPay = readNum(map.dayGrossPay) ?? (dDuties * dStaffRate);
-      const dCommTotal = readNum(map.dayCommission) ?? (dDuties * dCommRate);
+      const dGrossPayRaw = readNum(map.dayGrossPay);
+      const dGrossPay = dGrossPayRaw !== null && dGrossPayRaw > 0 ? dGrossPayRaw : (dDuties * dStaffRate);
+      const dCommTotalRaw = readNum(map.dayCommission);
+      const dCommTotal = dCommTotalRaw !== null && dCommTotalRaw > 0 ? dCommTotalRaw : (dDuties * dCommRate);
       const dAdvClient = readNum(map.dayAdvClient) ?? 0;
       const dAdvBureau = readNum(map.dayAdvBureau) ?? 0;
-      const dStaffNet = readNum(map.dayStaffNet) ?? (dGrossPay - dAdvClient - dAdvBureau);
+      const dStaffNetRaw = readNum(map.dayStaffNet);
+      const dStaffNet = dStaffNetRaw !== null && dStaffNetRaw > 0 ? dStaffNetRaw : (dGrossPay - dAdvClient - dAdvBureau);
 
       const nDuties = readNum(map.nightDuties) ?? 0;
       const nStaffRate = readNum(map.atStaffNight) ?? 0;
       const nCommRate = readNum(map.atCommNight) ?? 0;
-      const nTotalRate = readNum(map.atNightTotal) ?? (nStaffRate + nCommRate);
-      const nGross = readNum(map.nightGross) ?? (nDuties * nTotalRate);
+      const nTotalRateRaw = readNum(map.atNightTotal);
+      const nTotalRate = nTotalRateRaw !== null && nTotalRateRaw > 0 ? nTotalRateRaw : (nStaffRate + nCommRate);
+      const nGrossRaw = readNum(map.nightGross);
+      const nGross = nGrossRaw !== null && nGrossRaw > 0 ? nGrossRaw : (nDuties * nTotalRate);
       const nStaffName = readStr(map.staffNameNight) || readStr(map.staffNight);
-      const nGrossPay = readNum(map.nightGrossPay) ?? (nDuties * nStaffRate);
-      const nCommTotal = readNum(map.nightCommission) ?? (nDuties * nCommRate);
+      const nGrossPayRaw = readNum(map.nightGrossPay);
+      const nGrossPay = nGrossPayRaw !== null && nGrossPayRaw > 0 ? nGrossPayRaw : (nDuties * nStaffRate);
+      const nCommTotalRaw = readNum(map.nightCommission);
+      const nCommTotal = nCommTotalRaw !== null && nCommTotalRaw > 0 ? nCommTotalRaw : (nDuties * nCommRate);
       const nAdvClient = readNum(map.nightAdvClient) ?? 0;
       const nAdvBureau = readNum(map.nightAdvBureau) ?? 0;
-      const nStaffNet = readNum(map.nightStaffNet) ?? (nGrossPay - nAdvClient - nAdvBureau);
+      const nStaffNetRaw = readNum(map.nightStaffNet);
+      const nStaffNet = nStaffNetRaw !== null && nStaffNetRaw > 0 ? nStaffNetRaw : (nGrossPay - nAdvClient - nAdvBureau);
 
       const csvClientAdv = readNum(map.clientAdvances) ?? (dAdvClient + nAdvClient);
       const csvBureauAdv = readNum(map.bureauAdvances) ?? (dAdvBureau + nAdvBureau);
@@ -635,20 +645,21 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
 
       // Enforce staff account rules per duty type:
       // - 24hr: day staff works 24 hrs, no night staff
-      // - 12hr (single): whoever actually has duties/gross filled is working
+      // - 12hr (single): pick whichever shift actually has data (name/rate/gross/commission/duties)
       // - 12hr_day_night (double): both day and night staff
       let activeDayAccount = dayAccount;
       let activeNightAccount = nightAccount;
       if (dutyType === "24hr") {
         activeNightAccount = undefined;
       } else if (dutyType === "12hr" && activeDayAccount && activeNightAccount) {
-        const dayHasWork = activeDayAccount.duties > 0 || activeDayAccount.grossAmount > 0;
-        const nightHasWork = activeNightAccount.duties > 0 || activeNightAccount.grossAmount > 0;
-        if (nightHasWork && !dayHasWork) {
-          activeDayAccount = undefined;
-        } else if (dayHasWork && !nightHasWork) {
-          activeNightAccount = undefined;
-        } else if (activeNightAccount.staffName && !activeDayAccount.staffName) {
+        const scoreAccount = (acc: ShiftAccount) =>
+          (acc.staffName ? 100 : 0) +
+          (acc.totalDailyRate > 0 ? 50 : 0) +
+          (acc.grossAmount > 0 ? 30 : 0) +
+          (acc.staffGrossPay > 0 ? 20 : 0) +
+          (acc.commissionTotal > 0 ? 10 : 0) +
+          (acc.duties > 0 ? 5 : 0);
+        if (scoreAccount(activeNightAccount) > scoreAccount(activeDayAccount)) {
           activeDayAccount = undefined;
         } else {
           activeNightAccount = undefined;

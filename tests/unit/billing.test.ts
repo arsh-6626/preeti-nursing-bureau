@@ -221,6 +221,40 @@ describe("35-column structured CSV/TSV billing format", () => {
     expect(calc.totalAmountPayable).toBe(15500);
   });
 
+  it("handles real Manu Verma row with stale Day Duties=31, blank @ Night Total, and ₹0 gross cells", () => {
+    const manuCsv = [
+      ",S.No.,Customer Name,Address,Phone Number,Duty Type,Mode of Payment,@ Staff Day,@ Comm. Day,@ Day Total,@ Staff Night,@ Comm. Night,@ Night Total,Day Duties,Night Duties,Day Gross,Night Gross,Client Gross,Client Advances,Net Payable (Client),Day Commission,Night Commission,Total Commission,Bureau Advances,Payable to Bureau,Payable to Staff,Staff Name (Day),Day Gross Pay,Day Adv (Client),Day Adv (Bureau),Day Staff Net,Staff Name (Night),Night Gross Pay,Night Adv (Client),Night Adv (Bureau),Night Staff Net,Account Name",
+      ',25,Manu Verma,LU 51 Pitampura Delhi ,9871311786,12 hr single,Online,,,,₹600,₹100,,31,31,₹0,₹0,₹0,₹0,₹0,₹0,"₹3,100",,₹0,₹0,"₹18,600",,₹0,,,₹0,mamta Gupta,"₹18,600",,,"₹18,600",Santosh Bhanot',
+    ].join("\n");
+
+    const result = parseCustomerBillsCsv(manuCsv, {
+      bureauName: "Preeti Nursing Bureau",
+      primaryStartDate: "2026-12-01",
+      primaryEndDate: "2026-12-31",
+      defaultBureauCommissionPerDay: 100,
+    });
+
+    expect(result.bills).toHaveLength(1);
+    const bill = result.bills[0];
+    expect(bill.dutyType).toBe("12hr");
+    expect(bill.dayAccount).toBeUndefined();
+    expect(bill.nightAccount?.staffName).toBe("mamta Gupta");
+    expect(bill.nightAccount?.totalDailyRate).toBe(700);
+    expect(bill.nightAccount?.grossAmount).toBe(21700);
+    expect(bill.accountName).toBe("Santosh Bhanot");
+
+    const calc = computeBill(bill);
+    expect(calc.totalDueAmount).toBe(21700);
+    expect(calc.advancesPaidByClient).toBe(0);
+    expect(calc.balance).toBe(21700);
+    expect(calc.payableToDayStaff).toBe(0);
+    expect(calc.payableToNightStaff).toBe(18600);
+    expect(calc.bureauCommission).toBe(3100);
+    expect(calc.bureauAdvances).toBe(0);
+    expect(calc.totalPayableToBureau).toBe(3100);
+    expect(calc.totalAmountPayable).toBe(24800);
+  });
+
   it("generates distinct PDFs for 12hr x1, 12hr x2, and 24hr bills", () => {
     const result = parseCustomerBillsCsv(structuredTsv, {
       bureauName: "Preeti Nursing Bureau",
