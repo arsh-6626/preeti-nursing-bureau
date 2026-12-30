@@ -106,18 +106,18 @@ export function buildCustomerBillPdf(
   doc.setTextColor(...slate);
   doc.text("Home Nursing & Patient Care Services", margin, 26);
 
-  // Right-aligned invoice badge & metadata
+  // Right-aligned invoice title & bill number
+  const monthText = bill.billingMonth?.trim();
+  const headerTitle = monthText ? `MONTHLY BILL - ${monthText.toUpperCase()}` : "MONTHLY BILL";
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(10.5);
+  doc.setFontSize(14);
   doc.setTextColor(...accent);
-  doc.text(template.title, pageWidth - margin, 16, { align: "right" });
+  doc.text(headerTitle, pageWidth - margin, 18, { align: "right" });
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(9.5);
+  doc.setFontSize(10);
   doc.setTextColor(...ink);
-  doc.text(`Bill No: #${bill.serialNo || "1"}`, pageWidth - margin, 22, { align: "right" });
-  doc.text(`Billing Month: ${bill.billingMonth || "-"}`, pageWidth - margin, 27, { align: "right" });
-  doc.text(`Payment Mode: ${bill.paymentMode}`, pageWidth - margin, 32, { align: "right" });
+  doc.text(`Bill No: #${bill.serialNo || "1"}`, pageWidth - margin, 25, { align: "right" });
 
   doc.setDrawColor(...rule);
   doc.setLineWidth(0.4);
@@ -163,41 +163,8 @@ export function buildCustomerBillPdf(
   doc.setTextColor(...bodyInk);
   doc.text(`Duty Type: ${template.dutyLabel}`, colRightX, rateY);
   rateY += 4.6;
-
-  if (isStructured) {
-    if (isDualShift) {
-      const d = bill.dayAccount;
-      const n = bill.nightAccount;
-      doc.text(
-        `Day Rate: ${rs(d?.totalDailyRate ?? 0)} (Staff ${rs(d?.staffDailyRate ?? 0)} + Comm ${rs(d?.commissionDailyRate ?? 0)})`,
-        colRightX,
-        rateY,
-      );
-      rateY += 4.6;
-      doc.text(
-        `Night Rate: ${rs(n?.totalDailyRate ?? 0)} (Staff ${rs(n?.staffDailyRate ?? 0)} + Comm ${rs(n?.commissionDailyRate ?? 0)})`,
-        colRightX,
-        rateY,
-      );
-      rateY += 4.6;
-    } else {
-      const shift = bill.dayAccount ?? bill.nightAccount;
-      const shiftLabel = bill.dayAccount ? "Day" : "Night";
-      doc.text(
-        `${shiftLabel} Total Rate: ${rs(shift?.totalDailyRate ?? 0)}/day (Staff ${rs(shift?.staffDailyRate ?? 0)} + Comm ${rs(shift?.commissionDailyRate ?? 0)})`,
-        colRightX,
-        rateY,
-      );
-      rateY += 4.6;
-    }
-  } else {
-    if (bill.primaryStaffContact) {
-      doc.text(`Staff Contact: ${bill.primaryStaffContact}`, colRightX, rateY);
-      rateY += 4.6;
-    }
-    doc.text(`Total Daily Fee: ${rs(bill.totalDailyFee)}`, colRightX, rateY);
-    rateY += 4.6;
-    doc.text(`Bureau Commission / Day: ${rs(bill.bureauCommissionPerDay)}  |  Staff / Day: ${rs(calc.staffDailyRate)}`, colRightX, rateY);
+  if (!isStructured && bill.primaryStaffContact) {
+    doc.text(`Staff Contact: ${bill.primaryStaffContact}`, colRightX, rateY);
     rateY += 4.6;
   }
 
@@ -205,20 +172,12 @@ export function buildCustomerBillPdf(
   doc.setDrawColor(...rule);
   doc.line(margin, afterInfoY, pageWidth - margin, afterInfoY);
 
-  // 3. Duty & Attendance Log (distinct structure for 12hr x1, 12hr x2, and 24hr)
+  // 3. Particulars (distinct structure for 12hr x1, 12hr x2, and 24hr)
   let y = afterInfoY + 6.5;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9.5);
   doc.setTextColor(...ink);
-  doc.text(
-    isDualShift
-      ? "DUTY & ATTENDANCE LOG (12 HRS × 2 — DAY & NIGHT)"
-      : bill.dutyType === "12hr"
-        ? "DUTY & ATTENDANCE LOG (12 HRS × 1)"
-        : "DUTY & ATTENDANCE LOG (24 HRS)",
-    margin,
-    y,
-  );
+  doc.text("PARTICULARS", margin, y);
 
   const isNightOnlySingle =
     !isDualShift &&
@@ -476,97 +435,43 @@ export function buildCustomerBillPdf(
   }
 
   // 4. Final Bill Summary
-  // - Double staff bill (12 hr double): separate Payable to Day Staff & Payable to Night Staff
-  // - Single staff bill (24 hr / 12 hr single): single staff line for whoever is working
-  y = getLastTableY(doc, 130) + 7.5;
+  y = getLastTableY(doc, 130) + 8;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9.5);
   doc.setTextColor(...ink);
   doc.text("BILL SUMMARY", margin, y);
 
-  const dayStaffLabel = bill.dayAccount?.staffName ? ` (${bill.dayAccount.staffName})` : "";
-  const nightStaffLabel = bill.nightAccount?.staffName ? ` (${bill.nightAccount.staffName})` : "";
+  const totalStaffPayable = Math.round((calc.payableToDayStaff + calc.payableToNightStaff) * 100) / 100;
+  const staffDetail = isDualShift
+    ? `Day${bill.dayAccount?.staffName ? ` (${bill.dayAccount.staffName})` : ""} ${rs(calc.payableToDayStaff)}  |  Night${bill.nightAccount?.staffName ? ` (${bill.nightAccount.staffName})` : ""} ${rs(calc.payableToNightStaff)}`
+    : isNightOnlySingle
+      ? bill.nightAccount?.staffName || "Night shift staff"
+      : bill.dayAccount?.staffName || bill.primaryStaffName || "Assigned staff";
+
+  const clientAdvDetail =
+    calc.advancesPaidByClient > 0
+      ? isDualShift
+        ? `Day ${rs(calc.dayAdvClient)} + Night ${rs(calc.nightAdvClient)}`
+        : "Advance received from client"
+      : "None";
+
+  const bureauDetail = isDualShift
+    ? `Commission ${rs(calc.bureauCommission)} (Day ${rs(calc.dayCommissionTotal)} + Night ${rs(calc.nightCommissionTotal)}) + Advances ${rs(calc.bureauAdvances)}`
+    : `Commission ${rs(calc.bureauCommission)} + Advances ${rs(calc.bureauAdvances)}`;
+
+  const bureauAdvDetail =
+    calc.bureauAdvances > 0
+      ? isDualShift
+        ? `Day ${rs(calc.dayAdvBureau)} + Night ${rs(calc.nightAdvBureau)}`
+        : "Advance paid by bureau"
+      : "None";
 
   const billSummaryRows: [string, string, string][] = [
-    [
-      "Total Due Amount",
-      isDualShift
-        ? `Day Gross ${rs(calc.dayGross)} + Night Gross ${rs(calc.nightGross)}`
-        : "Gross amount before advances",
-      rs(calc.totalDueAmount),
-    ],
-    [
-      "Advances Paid by Client",
-      calc.advancesPaidByClient > 0
-        ? isDualShift
-          ? `Day ${rs(calc.dayAdvClient)} + Night ${rs(calc.nightAdvClient)}`
-          : "Advance received from client"
-        : "None",
-      rs(calc.advancesPaidByClient),
-    ],
-    [
-      "Balance",
-      "Total Due Amount - Advances Paid by Client",
-      rs(calc.balance),
-    ],
+    ["1. Payable to Staff", staffDetail, rs(totalStaffPayable)],
+    ["2. Advances Paid by Client", clientAdvDetail, rs(calc.advancesPaidByClient)],
+    ["3. Payable to Bureau", bureauDetail, rs(calc.totalPayableToBureau)],
+    ["4. Advances Paid by Bureau", bureauAdvDetail, rs(calc.bureauAdvances)],
   ];
-
-  if (isDualShift) {
-    billSummaryRows.push(
-      [
-        `Payable to Day Staff${dayStaffLabel}`,
-        isStructured ? `Gross ${rs(calc.dayStaffGrossPay)} - Client Adv ${rs(calc.dayAdvClient)} - Bureau Adv ${rs(calc.dayAdvBureau)}` : "Day staff share",
-        rs(calc.payableToDayStaff),
-      ],
-      [
-        `Payable to Night Staff${nightStaffLabel}`,
-        isStructured ? `Gross ${rs(calc.nightStaffGrossPay)} - Client Adv ${rs(calc.nightAdvClient)} - Bureau Adv ${rs(calc.nightAdvBureau)}` : "Night staff share",
-        rs(calc.payableToNightStaff),
-      ],
-    );
-  } else if (isNightOnlySingle) {
-    billSummaryRows.push([
-      `Payable to Night Staff${nightStaffLabel}`,
-      isStructured
-        ? `Gross ${rs(calc.nightStaffGrossPay)} - Client Adv ${rs(calc.nightAdvClient)} - Bureau Adv ${rs(calc.nightAdvBureau)}`
-        : "Staff share",
-      rs(calc.payableToNightStaff),
-    ]);
-  } else {
-    billSummaryRows.push([
-      `Payable to ${bill.dutyType === "24hr" ? "Staff" : "Day Staff"}${dayStaffLabel || (bill.primaryStaffName ? ` (${bill.primaryStaffName})` : "")}`,
-      isStructured
-        ? `Gross ${rs(calc.dayStaffGrossPay)} - Client Adv ${rs(calc.dayAdvClient)} - Bureau Adv ${rs(calc.dayAdvBureau)}`
-        : "Staff share",
-      rs(calc.payableToDayStaff),
-    ]);
-  }
-
-  billSummaryRows.push(
-    [
-      "Bureau Commission",
-      isDualShift
-        ? `Day ${rs(calc.dayCommissionTotal)} + Night ${rs(calc.nightCommissionTotal)}`
-        : "Total commission earned",
-      rs(calc.bureauCommission),
-    ],
-    [
-      "Bureau Advances",
-      calc.bureauAdvances > 0
-        ? isDualShift
-          ? `Day ${rs(calc.dayAdvBureau)} + Night ${rs(calc.nightAdvBureau)}`
-          : "Advance paid by bureau"
-        : "None",
-      rs(calc.bureauAdvances),
-    ],
-    [
-      "Total Payable to Bureau",
-      "Bureau Commission + Bureau Advances (Bureau Charge)",
-      rs(calc.totalPayableToBureau),
-    ],
-  );
-
-  const lastRowIndex = billSummaryRows.length - 1;
 
   autoTable(doc, {
     startY: y + 2.5,
@@ -574,8 +479,8 @@ export function buildCustomerBillPdf(
     theme: "plain",
     styles: {
       font: "helvetica",
-      fontSize: 9.2,
-      cellPadding: { top: 2.6, right: 2, bottom: 2.6, left: 2 },
+      fontSize: 9.6,
+      cellPadding: { top: 3.4, right: 2.5, bottom: 3.4, left: 2.5 },
       textColor: bodyInk,
       lineColor: rule,
       lineWidth: { bottom: 0.25 },
@@ -584,45 +489,35 @@ export function buildCustomerBillPdf(
       fillColor: surface,
       textColor: slate,
       fontStyle: "bold",
-      fontSize: 8.5,
+      fontSize: 8.8,
       lineWidth: { top: 0.35, bottom: 0.35 },
       lineColor: rule,
     },
     columnStyles: {
-      0: { cellWidth: 62, fontStyle: "bold" },
-      1: { cellWidth: 80, textColor: slate, fontSize: 8.5 },
+      0: { cellWidth: 58, fontStyle: "bold", textColor: ink },
+      1: { cellWidth: 84, textColor: slate, fontSize: 8.6 },
       2: { cellWidth: 40, halign: "right", fontStyle: "bold", textColor: ink },
     },
-    head: [["Summary Item", "Details", "Amount (INR)"]],
+    head: [["Particular", "Details", "Amount (INR)"]],
     body: billSummaryRows,
-    didParseCell(hookData) {
-      if (hookData.section === "body" && (hookData.row.index === 2 || hookData.row.index === lastRowIndex)) {
-        hookData.cell.styles.fillColor = template.tintBg;
-        hookData.cell.styles.textColor = accent;
-        hookData.cell.styles.fontStyle = "bold";
-      }
-    },
   });
 
-  // Highlighted Total Amount Payable Bar (Balance + Total Payable to Bureau)
-  const totalBarY = getLastTableY(doc, 210) + 3.5;
-  const finalTotalPayable = isStructured
-    ? calc.totalAmountPayable
-    : Math.round((calc.balance + calc.totalPayableToBureau) * 100) / 100;
+  // Highlighted Net Payable Bar (Balance = final payable amount)
+  const totalBarY = getLastTableY(doc, 210) + 4;
 
   doc.setFillColor(...template.tintBg);
   doc.setDrawColor(...accent);
   doc.setLineWidth(0.55);
-  doc.roundedRect(margin, totalBarY, contentWidth, 13.5, 2, 2, "FD");
+  doc.roundedRect(margin, totalBarY, contentWidth, 14, 2, 2, "FD");
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
   doc.setTextColor(...ink);
-  doc.text("Total Amount", margin + 5, totalBarY + 8.6);
+  doc.text("Net Payable", margin + 5, totalBarY + 8.9);
 
   doc.setFontSize(14.5);
   doc.setTextColor(...accent);
-  doc.text(rs(finalTotalPayable), pageWidth - margin - 5, totalBarY + 8.9, { align: "right" });
+  doc.text(rs(calc.balance), pageWidth - margin - 5, totalBarY + 9.2, { align: "right" });
 
   if (bill.notes.length > 0) {
     doc.setFont("helvetica", "normal");
@@ -653,7 +548,7 @@ export function buildCustomerBillPdf(
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
   doc.setTextColor(...ink);
-  doc.text(`Payment Details (${bill.paymentMode})`, margin + 6, footerStartY + 7);
+  doc.text("Payment Details", margin + 6, footerStartY + 7);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9.2);

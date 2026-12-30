@@ -337,7 +337,7 @@ function computeStructuredBill(bill: BillRecord): ComputedBill {
   const sumBureauAdv = round2(dayAdvBureau + nightAdvBureau);
   const bureauAdvances = sumBureauAdv > 0 ? sumBureauAdv : round2(safeNonNeg(bill.bureauAdvances));
   const totalPayableToBureau = round2(bureauCommission + bureauAdvances);
-  const totalAmountPayable = round2(balance + totalPayableToBureau);
+  const totalAmountPayable = balance;
 
   const totalStaffNet = round2(payableToDayStaff + payableToNightStaff);
   const totalDuties = dayDuties + nightDuties;

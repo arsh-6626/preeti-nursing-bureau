@@ -135,7 +135,7 @@ describe("35-column structured CSV/TSV billing format", () => {
     expect(calc.bureauCommission).toBe(5200);
     expect(calc.bureauAdvances).toBe(5000);
     expect(calc.totalPayableToBureau).toBe(10200);
-    expect(calc.totalAmountPayable).toBe(42100);
+    expect(calc.totalAmountPayable).toBe(31900);
 
     // Row 2: 12 hr single -> 12hr
     const singleBill = result.bills[1];
@@ -149,7 +149,7 @@ describe("35-column structured CSV/TSV billing format", () => {
     expect(singleCalc.bureauCommission).toBe(2500);
     expect(singleCalc.bureauAdvances).toBe(500);
     expect(singleCalc.totalPayableToBureau).toBe(3000);
-    expect(singleCalc.totalAmountPayable).toBe(19500);
+    expect(singleCalc.totalAmountPayable).toBe(16500);
 
     // Row 3: 24 hr -> 24hr (day staff works 24 hrs, no night staff)
     const fullBill = result.bills[2];
@@ -164,7 +164,7 @@ describe("35-column structured CSV/TSV billing format", () => {
     expect(fullCalc.bureauCommission).toBe(3000);
     expect(fullCalc.bureauAdvances).toBe(2000);
     expect(fullCalc.totalPayableToBureau).toBe(5000);
-    expect(fullCalc.totalAmountPayable).toBe(35000);
+    expect(fullCalc.totalAmountPayable).toBe(30000);
   });
 
   it("handles 12 hr single with only night staff filled", () => {
@@ -218,7 +218,7 @@ describe("35-column structured CSV/TSV billing format", () => {
     expect(calc.balance).toBe(13000);
     expect(calc.payableToNightStaff).toBe(10500);
     expect(calc.totalPayableToBureau).toBe(2500);
-    expect(calc.totalAmountPayable).toBe(15500);
+    expect(calc.totalAmountPayable).toBe(13000);
   });
 
   it("handles real Manu Verma row with stale Day Duties=31, blank @ Night Total, and ₹0 gross cells", () => {
@@ -252,7 +252,7 @@ describe("35-column structured CSV/TSV billing format", () => {
     expect(calc.bureauCommission).toBe(3100);
     expect(calc.bureauAdvances).toBe(0);
     expect(calc.totalPayableToBureau).toBe(3100);
-    expect(calc.totalAmountPayable).toBe(24800);
+    expect(calc.totalAmountPayable).toBe(21700);
   });
 
   it("generates distinct PDFs for 12hr x1, 12hr x2, and 24hr bills", () => {
