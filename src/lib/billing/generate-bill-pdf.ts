@@ -77,7 +77,13 @@ export function buildCustomerBillPdf(
   const calc = computeBill(bill);
   const template = BILL_TEMPLATES[bill.dutyType] ?? BILL_TEMPLATES["24hr"];
   const isStructured = Boolean(bill.dayAccount || bill.nightAccount);
-  const isDualShift = bill.dutyType === "12hr_day_night";
+  const hasBothActiveAccounts = Boolean(
+    bill.dayAccount &&
+    bill.nightAccount &&
+    (calc.dayGross > 0 || calc.dayStaffGrossPay > 0) &&
+    (calc.nightGross > 0 || calc.nightStaffGrossPay > 0),
+  );
+  const isDualShift = bill.dutyType === "12hr_day_night" || hasBothActiveAccounts;
 
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();

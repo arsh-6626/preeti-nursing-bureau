@@ -79,16 +79,19 @@ export function parseRateExpression(raw: string | undefined): { totalDailyFee: n
 /** Parses RFC-4180 CSV, TSV, or multi-space-aligned text into a 2D array of trimmed cell strings. */
 export function parseDelimitedRows(input: string): { rows: string[][]; delimiter: "tab" | "comma" } {
   const normalized = input.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  const firstNonEmptyLine = normalized.split("\n").find((l) => l.trim().length > 0) ?? "";
+  const sampleLines = normalized
+    .split("\n")
+    .filter((l) => l.trim().length > 0)
+    .slice(0, 5);
 
-  if (firstNonEmptyLine.includes("\t")) {
+  if (sampleLines.some((l) => l.includes("\t"))) {
     const rows = normalized
       .split("\n")
       .map((line) => line.split("\t").map((cell) => cell.trim()));
     return { rows, delimiter: "tab" };
   }
 
-  if (!firstNonEmptyLine.includes(",") && /\s{2,}/.test(firstNonEmptyLine)) {
+  if (!sampleLines.some((l) => l.includes(",")) && sampleLines.some((l) => /\s{2,}/.test(l))) {
     const rows = normalized
       .split("\n")
       .map((line) => line.split(/\s{2,}/).map((cell) => cell.trim()));
@@ -223,6 +226,8 @@ function detectColumns(headerRow: string[]): ColumnMap | null {
     ["staff", "account", "adv", "gross", "payable"],
   );
   if (customerName === -1) return null;
+  // Guard against transposed header rows like "Section | Field | Client 1 | Client 2 | ..."
+  if (/^client\d+$/.test(norm[customerName])) return null;
 
   const serialNo = findCol(["sno", "slno", "serial", "#"]);
   const phoneNumber = findCol(["phonenumber", "phone", "contact", "mobile"]);
@@ -456,9 +461,143 @@ function parsePaymentMode(raw: string | undefined): PaymentMode {
   return raw.trim().toLowerCase() === "cash" ? "Cash" : "Online";
 }
 
+const TRANSPOSED_FIELD_SIGNATURES = new Set([
+  "sno",
+  "slno",
+  "customername",
+  "clientname",
+  "address",
+  "phonenumber",
+  "dutytype",
+  "modeofpayment",
+  "@staffday",
+  "@commday",
+  "@daytotal",
+  "dayduties",
+  "daygross",
+  "daycommission",
+  "staffnameday",
+  "daygrosspay",
+  "daystaffnet",
+  "@staffnight",
+  "nightduties",
+  "nightgross",
+  "staffnamenight",
+  "nightstaffnet",
+  "clientgross",
+  "clientadvances",
+  "netpayableclient",
+  "totalcommission",
+  "bureauadvances",
+  "payabletobureau",
+  "payabletodaystaff",
+  "payabletonightstaff",
+  "account",
+  "accountname",
+]);
+
+function normalizeCellKey(raw: string | undefined): string {
+  return (raw ?? "").toLowerCase().replace(/[^a-z0-9@]/g, "");
+}
+
+/**
+ * Detects a transposed ledger (rows = fields like S.No./Customer Name/@Staff Day,
+ * columns = Client 1, Client 2, ..., Total) and transposes it back to standard
+ * row-per-customer format. Returns null if the sheet is already horizontal.
+ */
+function transposeIfNeeded(rows: string[][]): string[][] | null {
+  if (rows.length < 4) return null;
+
+  let fieldCol = -1;
+  let customerRowIdx = -1;
+
+  for (const candidateCol of [1, 0]) {
+    let matches = 0;
+    let foundCustomerRow = -1;
+    for (let r = 0; r < rows.length; r++) {
+      const key = normalizeCellKey(rows[r][candidateCol]);
+      if (!key) continue;
+      if (TRANSPOSED_FIELD_SIGNATURES.has(key)) {
+        matches++;
+        if (key === "customername" || key === "clientname") {
+          foundCustomerRow = r;
+        }
+      }
+    }
+    if (foundCustomerRow >= 0 && matches >= 4) {
+      fieldCol = candidateCol;
+      customerRowIdx = foundCustomerRow;
+      break;
+    }
+  }
+
+  if (fieldCol === -1 || customerRowIdx === -1) return null;
+
+  // Locate optional header row containing "Field | Client 1 | Client 2 | ... | Total"
+  let metaHeaderRowIdx = -1;
+  for (let r = 0; r < Math.min(rows.length, customerRowIdx); r++) {
+    const key = normalizeCellKey(rows[r][fieldCol]);
+    const hasClientCols = rows[r].slice(fieldCol + 1).some((c) => /^client\s*\d+$/i.test(c.trim()));
+    if (key === "field" || hasClientCols) {
+      metaHeaderRowIdx = r;
+      break;
+    }
+  }
+
+  const fieldRowIndices: number[] = [];
+  const noteRowIndices: number[] = [];
+  let lastFieldRow = -1;
+
+  for (let r = 0; r < rows.length; r++) {
+    if (r === metaHeaderRowIdx) continue;
+    const rawField = (rows[r][fieldCol] ?? "").trim();
+    const key = normalizeCellKey(rawField);
+    if (rawField && (TRANSPOSED_FIELD_SIGNATURES.has(key) || (lastFieldRow >= 0 && r <= lastFieldRow + 2 && !/ledger|transposed/i.test(rawField)))) {
+      fieldRowIndices.push(r);
+      lastFieldRow = r;
+    } else if (lastFieldRow >= 0 && !rawField && rows[r].slice(fieldCol + 1).some((c) => c.trim() !== "")) {
+      noteRowIndices.push(r);
+    }
+  }
+
+  if (fieldRowIndices.length === 0) return null;
+
+  let maxCols = 0;
+  for (const r of fieldRowIndices) {
+    if (rows[r].length > maxCols) maxCols = rows[r].length;
+  }
+  if (metaHeaderRowIdx >= 0 && rows[metaHeaderRowIdx].length > maxCols) {
+    maxCols = rows[metaHeaderRowIdx].length;
+  }
+
+  const headerRow = fieldRowIndices.map((r) => (rows[r][fieldCol] ?? "").trim());
+  const transposed: string[][] = [headerRow];
+
+  for (let c = fieldCol + 1; c < maxCols; c++) {
+    if (metaHeaderRowIdx >= 0) {
+      const colLabel = (rows[metaHeaderRowIdx][c] ?? "").trim();
+      if (/^total$/i.test(colLabel)) continue;
+    }
+
+    const rowValues = fieldRowIndices.map((r) => (rows[r][c] ?? "").trim());
+    const colNotes = noteRowIndices
+      .map((r) => (rows[r][c] ?? "").trim())
+      .filter(Boolean);
+    if (colNotes.length > 0) {
+      rowValues.push(...colNotes);
+    }
+
+    transposed.push(rowValues);
+  }
+
+  return transposed;
+}
+
 export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): ParsedCsvResult {
-  const { rows, delimiter } = parseDelimitedRows(input);
-  if (rows.length === 0) return { bills: [], skippedRows: 0, delimiter };
+  const { rows: rawRows, delimiter } = parseDelimitedRows(input);
+  if (rawRows.length === 0) return { bills: [], skippedRows: 0, delimiter };
+
+  const rows = transposeIfNeeded(rawRows) ?? rawRows;
 
   let headerIdx = -1;
   let cols: ColumnMap | null = null;
@@ -605,9 +744,9 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
       const csvClientAdv = readNum(map.clientAdvances) ?? (dAdvClient + nAdvClient);
       const csvBureauAdv = readNum(map.bureauAdvances) ?? (dAdvBureau + nAdvBureau);
 
-      const isRealName = (s: string) => Boolean(s) && !/^(-+|n\/?a|nil|none)$/i.test(s);
-      const hasDay = dDuties > 0 || dGross > 0 || dTotalRate > 0 || isRealName(dStaffName);
-      const hasNight = nDuties > 0 || nGross > 0 || nTotalRate > 0 || isRealName(nStaffName);
+      const isRealName = (s: string) => Boolean(s) && !/^(-+|\.+|0+|n\/?a|nil|none)$/i.test(s);
+      const hasDay = dTotalRate > 0 || dGross > 0 || dGrossPay > 0 || dCommTotal > 0 || isRealName(dStaffName);
+      const hasNight = nTotalRate > 0 || nGross > 0 || nGrossPay > 0 || nCommTotal > 0 || isRealName(nStaffName);
 
       const dayAccount: ShiftAccount | undefined = hasDay
         ? {
@@ -644,14 +783,20 @@ export function parseCustomerBillsCsv(input: string, defaults: ParseDefaults): P
       const dutyType = parseDutyType(dutyTypeRaw, hasDay && hasNight);
 
       // Enforce staff account rules per duty type:
-      // - 24hr: day staff works 24 hrs, no night staff
-      // - 12hr (single): pick whichever shift actually has data (name/rate/gross/commission/duties)
+      // - 24hr: day staff works 24 hrs (drop empty/0-gross night columns, keep night if it has real billable gross)
+      // - 12hr (single): pick whichever shift has data (keep both only if both shifts have real billable gross)
       // - 12hr_day_night (double): both day and night staff
       let activeDayAccount = dayAccount;
       let activeNightAccount = nightAccount;
-      if (dutyType === "24hr") {
+      const bothHaveBillableGross = Boolean(
+        activeDayAccount &&
+        activeNightAccount &&
+        (activeDayAccount.grossAmount > 0 || activeDayAccount.staffGrossPay > 0) &&
+        (activeNightAccount.grossAmount > 0 || activeNightAccount.staffGrossPay > 0),
+      );
+      if (dutyType === "24hr" && !bothHaveBillableGross) {
         activeNightAccount = undefined;
-      } else if (dutyType === "12hr" && activeDayAccount && activeNightAccount) {
+      } else if (dutyType === "12hr" && activeDayAccount && activeNightAccount && !bothHaveBillableGross) {
         const scoreAccount = (acc: ShiftAccount) =>
           (acc.staffName ? 100 : 0) +
           (acc.totalDailyRate > 0 ? 50 : 0) +

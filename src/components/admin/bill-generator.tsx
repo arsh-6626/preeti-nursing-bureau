@@ -358,8 +358,8 @@ export function BillGenerator({
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs text-muted">
-            Supports the 35-column sheet (Day/Night rates, duties, advances, staff accounts) and legacy CSV/TSV format. Generates
-            separate bill templates for <strong>12 hrs × 1</strong>, <strong>12 hrs × 2</strong>, and <strong>24 hrs</strong>.
+            Supports horizontal and transposed sheets (Section / Field / Client 1…N), 35-column ledgers, and legacy CSV/TSV formats.
+            Generates tailored bills for <strong>12 hrs × 1</strong>, <strong>12 hrs × 2</strong>, and <strong>24 hrs</strong>.
           </div>
           <Button type="button" variant="primary" size="sm" onClick={() => runParse(rawInput)}>
             Generate Customer Bills

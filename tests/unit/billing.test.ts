@@ -361,4 +361,92 @@ describe("35-column structured CSV/TSV billing format", () => {
     expect(footer2.accountNumber).toBe("222222");
     expect(footer2.upi).toBe("hdfc@upi");
   });
+
+  it("parses transposed ledger (Section / Field / Client 1..N / Total) with notes, night-only, and dual shifts", () => {
+    const transposedTsv = [
+      "PAYMENT COLLECTION LEDGER — CASH DEC26 (TRANSPOSED)\t\t\t\t\t\t\t",
+      "Section\tField\tClient 1\tClient 2\tClient 3\tClient 4\t\tTotal",
+      "CLIENT INFO\tS.No.\t1\t2\t57\t70\t\t",
+      "CLIENT INFO\tCustomer Name\tManju Jain\tVirender Gupta\tAsha Aggarwal\tSonal Malhotra\t\t",
+      "CLIENT INFO\tAddress\tE-141, Kamla Nagar\t13/6, Shakti Nagar\tD-43, Rajouri Garden\t119 Ground Floor\t\t",
+      "CLIENT INFO\tPhone Number\t9811600654\t9810158903\t8056469104\t9968328280\t\t",
+      "CLIENT INFO\tDuty Type\t12 hr single\t12 hr double\t12 hr single\t12 hr single\t\t",
+      "CLIENT INFO\tMode of Payment\tCash\tCash\tCash\tCash\t\t",
+      "DAY DETAILS\t@Staff Day\t₹500\t₹600\t₹0\t₹0\t\t₹1,100",
+      "DAY DETAILS\t@ Comm. Day\t₹75\t₹50\t₹0\to\t\t₹125",
+      "DAY DETAILS\t@ Day Total\t₹575\t₹650\t₹0\t₹0\t\t₹1,225",
+      "DAY DETAILS\tDay Duties\t31\t31\t31\t31\t\t124",
+      "DAY DETAILS\tDay Gross\t₹17,825\t₹20,150\t₹0\t₹0\t\t₹37,975",
+      "DAY DETAILS\tDay Commission\t₹2,325\t₹1,550\t₹0\t₹0\t\t₹3,875",
+      "DAY DETAILS\tStaff Name (Day)\tBimla\tSanjay\t\t0\t\t",
+      "DAY DETAILS\tDay Gross Pay\t₹15,500\t₹18,600\t₹0\t₹0\t\t₹34,100",
+      "DAY DETAILS\tDay Adv (Client)\t\t\t\t\t\t₹0",
+      "DAY DETAILS\tDay Adv (Bureau)\t\t\t\t\t\t₹0",
+      "DAY DETAILS\tDay Staff Net\t₹15,500\t₹18,600\t₹0\t₹0\t\t₹34,100",
+      "NIGHT DETAILS\t@ Staff Night\t\t₹600\t₹600\t₹600\t\t₹1,800",
+      "NIGHT DETAILS\t@ Comm. Night\t\t₹50\t₹100\t₹100\t\t₹250",
+      "NIGHT DETAILS\t@ Night Total\t₹0\t₹650\t₹700\t₹700\t\t₹2,050",
+      "NIGHT DETAILS\tNight Duties\t0\t31\t31\t31\t\t93",
+      "NIGHT DETAILS\tNight Gross\t₹0\t₹20,150\t₹21,700\t₹21,700\t\t₹63,550",
+      "NIGHT DETAILS\tNight Commission\t₹0\t₹1,550\t₹3,100\t₹3,100\t\t₹7,750",
+      "NIGHT DETAILS\tStaff Name (Night)\t\tshiv\tMalti\tNeha\t\t",
+      "NIGHT DETAILS\tNight Gross Pay\t₹0\t₹18,600\t₹18,600\t₹18,600\t\t₹55,800",
+      "NIGHT DETAILS\tNight Adv (Client)\t\t\t\t\t\t₹0",
+      "NIGHT DETAILS\tNight Adv (Bureau)\t\t\t\t\t\t₹0",
+      "NIGHT DETAILS\tNight Staff Net\t₹0\t₹18,600\t₹18,600\t₹18,600\t\t₹55,800",
+      "TOTAL DETAILS\tClient Gross\t₹17,825\t₹40,300\t₹21,700\t₹21,700\t\t₹1,01,525",
+      "TOTAL DETAILS\tClient Advances\t₹0\t₹0\t₹0\t₹0\t\t₹0",
+      "TOTAL DETAILS\tNet Payable (Client)\t₹17,825\t₹40,300\t₹21,700\t₹21,700\t\t₹1,01,525",
+      "TOTAL DETAILS\tTotal Commission\t₹2,325\t₹3,100\t₹3,100\t₹3,100\t\t₹11,625",
+      "TOTAL DETAILS\tBureau Advances\t₹0\t₹0\t₹0\t₹0\t\t₹0",
+      "TOTAL DETAILS\tPayable to Bureau\t₹2,325\t₹3,100\t₹3,100\t₹3,100\t\t₹11,625",
+      "TOTAL DETAILS\tPayable to Day Staff\t₹15,500\t₹18,600\t₹0\t₹0\t\t₹34,100",
+      "TOTAL DETAILS\tPayable to Night Staff\t₹0\t₹18,600\t₹18,600\t₹18,600\t\t₹55,800",
+      "TOTAL DETAILS\tAccount\tSantosh Bhanot\t\t\t\t\t",
+      "\t\t\t\t\t19=12anita+2amlawati\t\t",
+    ].join("\n");
+
+    const result = parseCustomerBillsCsv(transposedTsv, {
+      bureauName: "Preeti Nursing Bureau",
+      primaryStartDate: "2026-12-01",
+      primaryEndDate: "2026-12-31",
+      defaultBureauCommissionPerDay: 100,
+    });
+
+    expect(result.bills).toHaveLength(4);
+
+    // Client 1: Manju Jain (12 hr single, Day only, Account = Santosh Bhanot)
+    const manju = result.bills[0];
+    expect(manju.clientName).toBe("Manju Jain");
+    expect(manju.dutyType).toBe("12hr");
+    expect(manju.accountName).toBe("Santosh Bhanot");
+    expect(manju.dayAccount?.staffName).toBe("Bimla");
+    expect(manju.nightAccount).toBeUndefined();
+    expect(computeBill(manju).balance).toBe(17825);
+
+    // Client 2: Virender Gupta (12 hr double)
+    const virender = result.bills[1];
+    expect(virender.clientName).toBe("Virender Gupta");
+    expect(virender.dutyType).toBe("12hr_day_night");
+    expect(virender.dayAccount?.staffName).toBe("Sanjay");
+    expect(virender.nightAccount?.staffName).toBe("shiv");
+    expect(computeBill(virender).balance).toBe(40300);
+
+    // Client 57: Asha Aggarwal (12 hr single, Night only despite stale Day Duties=31)
+    const asha = result.bills[2];
+    expect(asha.clientName).toBe("Asha Aggarwal");
+    expect(asha.dutyType).toBe("12hr");
+    expect(asha.dayAccount).toBeUndefined();
+    expect(asha.nightAccount?.staffName).toBe("Malti");
+    expect(computeBill(asha).balance).toBe(21700);
+
+    // Client 70: Sonal Malhotra (12 hr single, Night only with Day Staff="0" and Comm="o", plus note)
+    const sonal = result.bills[3];
+    expect(sonal.clientName).toBe("Sonal Malhotra");
+    expect(sonal.dutyType).toBe("12hr");
+    expect(sonal.dayAccount).toBeUndefined();
+    expect(sonal.nightAccount?.staffName).toBe("Neha");
+    expect(sonal.notes).toContain("19=12anita+2amlawati");
+    expect(computeBill(sonal).balance).toBe(21700);
+  });
 });
