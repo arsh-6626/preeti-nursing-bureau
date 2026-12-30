@@ -133,7 +133,7 @@ export function buildCustomerBillPdf(
   doc.setFontSize(8.5);
   doc.setTextColor(...slate);
   doc.text("BILLED TO", margin, infoY);
-  doc.text("DUTY & RATE DETAILS", colRightX, infoY);
+  doc.text("STAFF DETAILS", colRightX, infoY);
 
   infoY += 5.5;
   doc.setFont("helvetica", "bold");
