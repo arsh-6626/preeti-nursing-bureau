@@ -10,35 +10,51 @@ import {
   type PaymentFooterDetails,
 } from "./bill-types";
 
+type RgbColor = [number, number, number];
+
 interface BillTemplateStyle {
   title: string;
   dutyLabel: string;
   fileSlug: string;
-  accent: [number, number, number];
-  tintBg: [number, number, number];
+  accent: RgbColor;
+  headerBg: RgbColor;
+  headerText: RgbColor;
+  tintBg: RgbColor;
+  borderColor: RgbColor;
 }
 
+// Green color family with distinct luminance steps so all 3 bills stay
+// clearly distinguishable when printed in either color or grayscale.
 const BILL_TEMPLATES: Record<BillDutyType, BillTemplateStyle> = {
   "12hr": {
     title: "MONTHLY BILL — 12 HRS × 1",
     dutyLabel: "12 hrs × 1",
     fileSlug: "12hr-x1",
-    accent: [15, 118, 110], // Teal
-    tintBg: [240, 253, 250],
+    accent: [67, 148, 86], // Light Sage/Leaf Green
+    headerBg: [220, 245, 226],
+    headerText: [20, 83, 45],
+    tintBg: [238, 250, 241],
+    borderColor: [110, 178, 124],
   },
   "12hr_day_night": {
     title: "MONTHLY BILL — 12 HRS × 2",
     dutyLabel: "12 hrs × 2 (Day + Night)",
     fileSlug: "12hr-x2",
-    accent: [21, 128, 61], // Forest Green
-    tintBg: [240, 253, 244],
+    accent: [21, 120, 61], // Medium Emerald Green
+    headerBg: [167, 224, 186],
+    headerText: [12, 62, 32],
+    tintBg: [214, 242, 223],
+    borderColor: [34, 139, 75],
   },
   "24hr": {
     title: "MONTHLY BILL — 24 HRS",
     dutyLabel: "24 hrs (Full Day)",
     fileSlug: "24hr",
-    accent: [6, 95, 70], // Deep Emerald
-    tintBg: [236, 253, 245],
+    accent: [11, 61, 34], // Deep Dark Forest Green
+    headerBg: [11, 61, 34],
+    headerText: [255, 255, 255],
+    tintBg: [195, 228, 206],
+    borderColor: [11, 61, 34],
   },
 };
 
@@ -64,8 +80,36 @@ function getLastTableY(doc: jsPDF, fallback: number): number {
   return withTable.lastAutoTable?.finalY ?? fallback;
 }
 
+function round2(n: number): number {
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
 function rs(amount: number): string {
   return `Rs. ${formatIndianAmount(amount)}`;
+}
+
+const SECTION_BANNER_HEIGHT = 6.4;
+
+function drawSectionBanner(
+  doc: jsPDF,
+  title: string,
+  x: number,
+  y: number,
+  width: number,
+  template: BillTemplateStyle,
+  height = SECTION_BANNER_HEIGHT,
+): number {
+  doc.setFillColor(...template.headerBg);
+  doc.setDrawColor(...template.borderColor);
+  doc.setLineWidth(0.45);
+  doc.rect(x, y, width, height, "FD");
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8.8);
+  doc.setTextColor(...template.headerText);
+  doc.text(title, x + width / 2, y + height / 2 + 1.1, { align: "center" });
+
+  return y + height;
 }
 
 /** Generates a tailored A4 invoice PDF for 12 hrs × 1, 12 hrs × 2, or 24 hrs customer bills. */
@@ -84,33 +128,39 @@ export function buildCustomerBillPdf(
     (calc.nightGross > 0 || calc.nightStaffGrossPay > 0),
   );
   const isDualShift = bill.dutyType === "12hr_day_night" || hasBothActiveAccounts;
+  const isNightOnlySingle =
+    !isDualShift &&
+    bill.dutyType === "12hr" &&
+    Boolean(bill.nightAccount) &&
+    ((calc.nightDuties > 0 || calc.nightGross > 0) && !(calc.dayDuties > 0 || calc.dayGross > 0) || !bill.dayAccount);
 
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 14;
-  const contentWidth = pageWidth - margin * 2;
+  const contentWidth = pageWidth - margin * 2; // 182mm on A4
 
-  const ink: [number, number, number] = [15, 23, 42];
-  const bodyInk: [number, number, number] = [30, 41, 59];
-  const slate: [number, number, number] = [71, 85, 105];
+  const ink: RgbColor = [15, 23, 42];
+  const bodyInk: RgbColor = [30, 41, 59];
+  const slate: RgbColor = [71, 85, 105];
   const accent = template.accent;
-  const surface: [number, number, number] = [248, 250, 252];
-  const rule: [number, number, number] = [214, 222, 232];
+  const border = template.borderColor;
+  const surface: RgbColor = [248, 250, 252];
+  const rule: RgbColor = [203, 213, 225];
 
-  // Top accent bar (distinct color per duty type)
+  // Top accent bar
   doc.setFillColor(...accent);
   doc.rect(0, 0, pageWidth, 4, "F");
 
   // 1. Invoice Header
   doc.setTextColor(...ink);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(24);
-  doc.text(bill.bureauName || "Preeti Nursing Bureau", margin, 19.5);
+  doc.setFontSize(23);
+  doc.text(bill.bureauName || "Preeti Nursing Bureau", margin, 18.5);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(10.5);
+  doc.setFontSize(10);
   doc.setTextColor(...slate);
-  doc.text("Home Nursing & Patient Care Services", margin, 26);
+  doc.text("Home Nursing & Patient Care Services", margin, 24.5);
 
   // Right-aligned invoice title & bill number
   const monthText = bill.billingMonth?.trim();
@@ -118,78 +168,87 @@ export function buildCustomerBillPdf(
   doc.setFont("helvetica", "bold");
   doc.setFontSize(14);
   doc.setTextColor(...accent);
-  doc.text(headerTitle, pageWidth - margin, 18, { align: "right" });
+  doc.text(headerTitle, pageWidth - margin, 17, { align: "right" });
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
   doc.setTextColor(...ink);
-  doc.text(`Bill No: #${bill.serialNo || "1"}`, pageWidth - margin, 25, { align: "right" });
+  doc.text(`Bill No: #${bill.serialNo || "1"}`, pageWidth - margin, 24, { align: "right" });
 
   doc.setDrawColor(...rule);
   doc.setLineWidth(0.4);
-  doc.line(margin, 36.5, pageWidth - margin, 36.5);
+  doc.line(margin, 32.5, pageWidth - margin, 32.5);
 
-  // 2. Billed To & Duty / Rates Info
-  const colRightX = margin + contentWidth * 0.5;
-  const colLeftW = contentWidth * 0.46;
-  const colRightW = contentWidth * 0.5;
-  let infoY = 42.5;
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8.5);
-  doc.setTextColor(...slate);
-  doc.text("BILLED TO", margin, infoY);
-  doc.text("STAFF DETAILS", colRightX, infoY);
-
-  infoY += 5.5;
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(12);
-  doc.setTextColor(...ink);
-  doc.text(bill.clientName, margin, infoY);
+  // 2. Bordered Billed To | Staff Details Box with centered headers
+  const infoBoxY = 37;
+  const halfWidth = contentWidth / 2;
+  const infoHeaderHeight = 6.2;
+  const colTextPad = 4;
+  const colLeftW = halfWidth - colTextPad * 2;
+  const colRightX = margin + halfWidth + colTextPad;
+  const colRightW = halfWidth - colTextPad * 2;
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(9.5);
-  doc.setTextColor(...bodyInk);
+  doc.setFontSize(9.2);
   const addressLines = doc.splitTextToSize(bill.clientAddress || "-", colLeftW);
-  doc.text(addressLines, margin, infoY + 5);
-  const afterAddressY = infoY + 5 + addressLines.length * 4.5;
-  doc.setTextColor(...ink);
-  doc.text(`Phone: ${bill.clientContact || "-"}`, margin, afterAddressY + 1);
-
-  // Right column details tailored per duty type
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(10.5);
-  doc.setTextColor(...ink);
+  doc.setFontSize(10.2);
   const staffLines = doc.splitTextToSize(bill.primaryStaffName || "-", colRightW);
-  doc.text(staffLines, colRightX, infoY);
-  let rateY = infoY + staffLines.length * 4.8 + 0.8;
+
+  const leftContentH = 5 + 4.8 + addressLines.length * 4.2 + 5.2;
+  const rightContentH =
+    5 +
+    staffLines.length * 4.5 +
+    5.2 +
+    (!isStructured && bill.primaryStaffContact ? 4.4 : 0) +
+    3;
+  const infoBodyHeight = Math.max(20, leftContentH, rightContentH);
+
+  // Draw banner headers (centered inside each half)
+  drawSectionBanner(doc, "BILLED TO", margin, infoBoxY, halfWidth, template, infoHeaderHeight);
+  drawSectionBanner(doc, "STAFF DETAILS", margin + halfWidth, infoBoxY, halfWidth, template, infoHeaderHeight);
+
+  // Outer border for body + center divider
+  doc.setDrawColor(...border);
+  doc.setLineWidth(0.45);
+  doc.rect(margin, infoBoxY + infoHeaderHeight, contentWidth, infoBodyHeight, "S");
+  doc.line(margin + halfWidth, infoBoxY + infoHeaderHeight, margin + halfWidth, infoBoxY + infoHeaderHeight + infoBodyHeight);
+
+  const infoContentY = infoBoxY + infoHeaderHeight + 5.4;
+
+  // Left: Client Details
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(11.2);
+  doc.setTextColor(...ink);
+  doc.text(bill.clientName, margin + colTextPad, infoContentY);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(9.5);
+  doc.setFontSize(9.2);
   doc.setTextColor(...bodyInk);
-  doc.text(`Duty Type: ${template.dutyLabel}`, colRightX, rateY);
-  rateY += 4.6;
+  doc.text(addressLines, margin + colTextPad, infoContentY + 4.8);
+  const afterAddressY = infoContentY + 4.8 + addressLines.length * 4.2;
+  doc.setTextColor(...ink);
+  doc.text(`Phone: ${bill.clientContact || "-"}`, margin + colTextPad, afterAddressY + 0.8);
+
+  // Right: Staff Details
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10.2);
+  doc.setTextColor(...ink);
+  doc.text(staffLines, colRightX, infoContentY);
+  let staffY = infoContentY + staffLines.length * 4.5 + 0.6;
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9.2);
+  doc.setTextColor(...bodyInk);
+  doc.text(`Duty Type: ${template.dutyLabel}`, colRightX, staffY);
+  staffY += 4.4;
   if (!isStructured && bill.primaryStaffContact) {
-    doc.text(`Staff Contact: ${bill.primaryStaffContact}`, colRightX, rateY);
-    rateY += 4.6;
+    doc.text(`Staff Contact: ${bill.primaryStaffContact}`, colRightX, staffY);
   }
 
-  const afterInfoY = Math.max(afterAddressY + 5.5, rateY + 1.5);
-  doc.setDrawColor(...rule);
-  doc.line(margin, afterInfoY, pageWidth - margin, afterInfoY);
-
-  // 3. Particulars (distinct structure for 12hr x1, 12hr x2, and 24hr)
-  let y = afterInfoY + 6.5;
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(9.5);
-  doc.setTextColor(...ink);
-  doc.text("PARTICULARS", margin, y);
-
-  const isNightOnlySingle =
-    !isDualShift &&
-    bill.dutyType === "12hr" &&
-    Boolean(bill.nightAccount) &&
-    ((calc.nightDuties > 0 || calc.nightGross > 0) && !(calc.dayDuties > 0 || calc.dayGross > 0) || !bill.dayAccount);
+  // 3. PARTICULARS Section (bordered with centered header, "Working Days")
+  let y = infoBoxY + infoHeaderHeight + infoBodyHeight + 5;
+  const particularsStartY = drawSectionBanner(doc, "PARTICULARS", margin, y, contentWidth, template);
 
   if (isStructured) {
     const dutyRows: string[][] = [];
@@ -227,12 +286,12 @@ export function buildCustomerBillPdf(
           : isNightOnlySingle
             ? "Night Shift (12 hrs)"
             : "Day Shift (12 hrs)";
-      const dutiesCount = isNightOnlySingle ? calc.nightDuties : calc.dayDuties;
+      const workingDaysCount = isNightOnlySingle ? calc.nightDuties : calc.dayDuties;
       const shiftGross = isNightOnlySingle ? calc.nightGross : calc.dayGross;
       dutyRows.push([
         shiftTitle,
         activeSingleShift.staffName || "-",
-        String(dutiesCount),
+        String(workingDaysCount),
         rs(activeSingleShift.staffDailyRate),
         rs(activeSingleShift.commissionDailyRate),
         rs(activeSingleShift.totalDailyRate || activeSingleShift.staffDailyRate + activeSingleShift.commissionDailyRate),
@@ -241,40 +300,42 @@ export function buildCustomerBillPdf(
     }
 
     autoTable(doc, {
-      startY: y + 3,
+      startY: particularsStartY,
       margin: { left: margin, right: margin },
-      theme: "plain",
+      theme: "grid",
+      tableLineColor: border,
+      tableLineWidth: 0.45,
       styles: {
         font: "helvetica",
-        fontSize: 9.2,
-        cellPadding: { top: 3.2, right: 2.5, bottom: 3.2, left: 2.5 },
+        fontSize: 8.8,
+        cellPadding: { top: 2.3, right: 2, bottom: 2.3, left: 2 },
         textColor: bodyInk,
         lineColor: rule,
-        lineWidth: { bottom: 0.25 },
+        lineWidth: 0.25,
         valign: "middle",
       },
       headStyles: {
-        fillColor: template.tintBg,
-        textColor: accent,
+        fillColor: surface,
+        textColor: slate,
         fontStyle: "bold",
-        fontSize: 8.4,
-        cellPadding: { top: 2.8, right: 2.5, bottom: 2.8, left: 2.5 },
-        lineWidth: { top: 0.4, bottom: 0.4 },
-        lineColor: accent,
+        fontSize: 8.1,
+        cellPadding: { top: 2.2, right: 2, bottom: 2.2, left: 2 },
+        lineColor: rule,
+        lineWidth: 0.25,
       },
       columnStyles: {
-        0: { cellWidth: 34, fontStyle: "bold", textColor: ink },
-        1: { cellWidth: 30 },
-        2: { cellWidth: 16, halign: "right" },
+        0: { cellWidth: 32, fontStyle: "bold", textColor: ink },
+        1: { cellWidth: 28 },
+        2: { cellWidth: 22, halign: "right" },
         3: { cellWidth: 24, halign: "right" },
         4: { cellWidth: 24, halign: "right" },
-        5: { cellWidth: 26, halign: "right" },
+        5: { cellWidth: 24, halign: "right" },
         6: { cellWidth: 28, halign: "right", fontStyle: "bold", textColor: ink },
       },
       head: [[
         "Shift",
         "Staff Name",
-        { content: "Duties", styles: { halign: "right" } },
+        { content: "Working Days", styles: { halign: "right" } },
         { content: "@ Staff", styles: { halign: "right" } },
         { content: "@ Comm.", styles: { halign: "right" } },
         { content: "@ Total", styles: { halign: "right" } },
@@ -291,13 +352,13 @@ export function buildCustomerBillPdf(
         rs(calc.totalDueAmount),
       ]],
       footStyles: {
-        fillColor: surface,
+        fillColor: template.tintBg,
         textColor: ink,
         fontStyle: "bold",
-        fontSize: 9.2,
-        cellPadding: { top: 3, right: 2.5, bottom: 3, left: 2.5 },
-        lineWidth: { top: 0.35, bottom: 0.45 },
+        fontSize: 8.8,
+        cellPadding: { top: 2.4, right: 2, bottom: 2.4, left: 2 },
         lineColor: rule,
+        lineWidth: 0.25,
       },
       didParseCell(hookData) {
         if (hookData.section === "foot" && hookData.column.index >= 2) {
@@ -305,80 +366,8 @@ export function buildCustomerBillPdf(
         }
       },
     });
-
-    // Double-staff bill (12 hrs × 2) includes separate Day & Night Staff Account Breakdown
-    if (isDualShift) {
-      y = getLastTableY(doc, 110) + 7.5;
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(9.5);
-      doc.setTextColor(...ink);
-      doc.text("STAFF ACCOUNT BREAKDOWN", margin, y);
-
-      const staffAccRows: string[][] = [];
-      if (bill.dayAccount) {
-        staffAccRows.push([
-          "Day Staff",
-          bill.dayAccount.staffName || "-",
-          rs(calc.dayStaffGrossPay),
-          `- ${rs(calc.dayAdvClient)}`,
-          `- ${rs(calc.dayAdvBureau)}`,
-          rs(calc.payableToDayStaff),
-        ]);
-      }
-      if (bill.nightAccount) {
-        staffAccRows.push([
-          "Night Staff",
-          bill.nightAccount.staffName || "-",
-          rs(calc.nightStaffGrossPay),
-          `- ${rs(calc.nightAdvClient)}`,
-          `- ${rs(calc.nightAdvBureau)}`,
-          rs(calc.payableToNightStaff),
-        ]);
-      }
-
-      autoTable(doc, {
-        startY: y + 3,
-        margin: { left: margin, right: margin },
-        theme: "plain",
-        styles: {
-          font: "helvetica",
-          fontSize: 9,
-          cellPadding: { top: 3, right: 2.5, bottom: 3, left: 2.5 },
-          textColor: bodyInk,
-          lineColor: rule,
-          lineWidth: { bottom: 0.25 },
-          valign: "middle",
-        },
-        headStyles: {
-          fillColor: surface,
-          textColor: slate,
-          fontStyle: "bold",
-          fontSize: 8.3,
-          cellPadding: { top: 2.6, right: 2.5, bottom: 2.6, left: 2.5 },
-          lineWidth: { top: 0.35, bottom: 0.35 },
-          lineColor: rule,
-        },
-        columnStyles: {
-          0: { cellWidth: 26, fontStyle: "bold", textColor: ink },
-          1: { cellWidth: 36 },
-          2: { cellWidth: 30, halign: "right" },
-          3: { cellWidth: 30, halign: "right" },
-          4: { cellWidth: 30, halign: "right" },
-          5: { cellWidth: 30, halign: "right", fontStyle: "bold", textColor: ink },
-        },
-        head: [[
-          "Account",
-          "Staff Name",
-          { content: "Gross Pay", styles: { halign: "right" } },
-          { content: "Adv (Client)", styles: { halign: "right" } },
-          { content: "Adv (Bureau)", styles: { halign: "right" } },
-          { content: "Net Payable", styles: { halign: "right" } },
-        ]],
-        body: staffAccRows,
-      });
-    }
   } else {
-    // Legacy format duty log
+    // Legacy format particulars table
     const dutyLogRows: string[][] = [];
     if (isDualShift) {
       const dayEntry = bill.staffEntries?.[0];
@@ -432,275 +421,386 @@ export function buildCustomerBillPdf(
     );
 
     autoTable(doc, {
-      startY: y + 2.5,
+      startY: particularsStartY,
       margin: { left: margin, right: margin },
-      theme: "plain",
+      theme: "grid",
+      tableLineColor: border,
+      tableLineWidth: 0.45,
       styles: {
         font: "helvetica",
-        fontSize: 9.2,
-        cellPadding: { top: 2.5, right: 2, bottom: 2.5, left: 2 },
+        fontSize: 8.8,
+        cellPadding: { top: 2.3, right: 2, bottom: 2.3, left: 2 },
         textColor: bodyInk,
         lineColor: rule,
-        lineWidth: { bottom: 0.25 },
+        lineWidth: 0.25,
+        valign: "middle",
       },
       headStyles: {
-        fillColor: template.tintBg,
-        textColor: accent,
+        fillColor: surface,
+        textColor: slate,
         fontStyle: "bold",
-        fontSize: 8.5,
-        lineWidth: { top: 0.35, bottom: 0.35 },
-        lineColor: accent,
+        fontSize: 8.1,
+        cellPadding: { top: 2.2, right: 2, bottom: 2.2, left: 2 },
+        lineColor: rule,
+        lineWidth: 0.25,
       },
       columnStyles: {
-        0: { cellWidth: 44, fontStyle: "bold" },
-        1: { cellWidth: 36 },
-        2: { cellWidth: 27 },
-        3: { cellWidth: 27 },
-        4: { cellWidth: 16, halign: "right" },
-        5: { cellWidth: 32, halign: "right", textColor: slate },
+        0: { cellWidth: 40, fontStyle: "bold", textColor: ink },
+        1: { cellWidth: 34 },
+        2: { cellWidth: 26 },
+        3: { cellWidth: 26 },
+        4: { cellWidth: 26, halign: "right" },
+        5: { cellWidth: 30, halign: "right", textColor: slate },
       },
-      head: [["Category", "Staff", "Start Date", "End Date", "Days", "Status"]],
+      head: [[
+        "Category",
+        "Staff",
+        "Start Date",
+        "End Date",
+        { content: "Working Days", styles: { halign: "right" } },
+        { content: "Status", styles: { halign: "right" } },
+      ]],
       body: dutyLogRows,
       foot: [["Net Working Days", "", "", "Primary - Leave", String(calc.netWorkingDays), "Billable"]],
       footStyles: {
-        fillColor: surface,
+        fillColor: template.tintBg,
         textColor: ink,
         fontStyle: "bold",
-        fontSize: 9.2,
-        lineWidth: { top: 0.3, bottom: 0.4 },
+        fontSize: 8.8,
+        cellPadding: { top: 2.4, right: 2, bottom: 2.4, left: 2 },
         lineColor: rule,
+        lineWidth: 0.25,
+      },
+      didParseCell(hookData) {
+        if (hookData.section === "foot" && hookData.column.index >= 4) {
+          hookData.cell.styles.halign = "right";
+        }
       },
     });
   }
 
-  // 4. Final Bill Summary (separate Day/Night rows for 12 hr × 2, Bureau subfields, explicit +/- signs)
-  y = getLastTableY(doc, 130) + 8.5;
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(9.5);
-  doc.setTextColor(...ink);
-  doc.text("BILL SUMMARY", margin, y);
+  // 4. PAYABLE TO STAFF Section (all 3 bill formats; Client Advances included ONLY here)
+  y = getLastTableY(doc, 108) + 5;
+  const staffStartY = drawSectionBanner(doc, "PAYABLE TO STAFF", margin, y, contentWidth, template);
 
-  const clientAdvDetail =
-    calc.advancesPaidByClient > 0
-      ? isDualShift
-        ? `Day ${rs(calc.dayAdvClient)} + Night ${rs(calc.nightAdvClient)} (deducted)`
-        : "Advance received from client (deducted)"
-      : "None";
+  const staffRows: string[][] = [];
+  let totalWorkingDays = 0;
+  let totalStaffGrossPay = 0;
+  let totalNetPayableToStaff = 0;
 
-  const commDetail = isDualShift
-    ? `Day ${rs(calc.dayCommissionTotal)} + Night ${rs(calc.nightCommissionTotal)}`
-    : "Total bureau commission";
+  if (isStructured) {
+    if (isDualShift) {
+      if (bill.dayAccount) {
+        const d = bill.dayAccount;
+        staffRows.push([
+          `Day — ${d.staffName || "Day Staff"}`,
+          `${calc.dayDuties} days × ${rs(d.staffDailyRate)}`,
+          rs(calc.dayStaffGrossPay),
+          `- ${rs(calc.dayAdvClient)}`,
+          `- ${rs(calc.dayAdvBureau)}`,
+          rs(calc.payableToDayStaff),
+        ]);
+        totalWorkingDays += calc.dayDuties;
+        totalStaffGrossPay += calc.dayStaffGrossPay;
+        totalNetPayableToStaff += calc.payableToDayStaff;
+      }
+      if (bill.nightAccount) {
+        const n = bill.nightAccount;
+        staffRows.push([
+          `Night — ${n.staffName || "Night Staff"}`,
+          `${calc.nightDuties} days × ${rs(n.staffDailyRate)}`,
+          rs(calc.nightStaffGrossPay),
+          `- ${rs(calc.nightAdvClient)}`,
+          `- ${rs(calc.nightAdvBureau)}`,
+          rs(calc.payableToNightStaff),
+        ]);
+        totalWorkingDays += calc.nightDuties;
+        totalStaffGrossPay += calc.nightStaffGrossPay;
+        totalNetPayableToStaff += calc.payableToNightStaff;
+      }
+    } else {
+      const activeShift = isNightOnlySingle ? bill.nightAccount : (bill.dayAccount ?? bill.nightAccount);
+      const shiftPrefix = bill.dutyType === "24hr" ? "24 hrs" : isNightOnlySingle ? "Night" : "Day";
+      const workingDays = isNightOnlySingle ? calc.nightDuties : calc.dayDuties;
+      const staffRate = activeShift?.staffDailyRate ?? 0;
+      const grossPay = isNightOnlySingle ? calc.nightStaffGrossPay : calc.dayStaffGrossPay;
+      const advClient = isNightOnlySingle ? calc.nightAdvClient : calc.dayAdvClient;
+      const advBureau = isNightOnlySingle ? calc.nightAdvBureau : calc.dayAdvBureau;
+      const netPay = isNightOnlySingle ? calc.payableToNightStaff : calc.payableToDayStaff;
+      const staffName = activeShift?.staffName || bill.primaryStaffName || "Assigned Staff";
 
-  const bureauAdvDetail =
-    calc.bureauAdvances > 0
-      ? isDualShift
-        ? `Day ${rs(calc.dayAdvBureau)} + Night ${rs(calc.nightAdvBureau)}`
-        : "Advance paid by bureau"
-      : "None";
-
-  interface SummaryRowMeta {
-    cells: [string, string, string];
-    kind: "normal" | "deduct" | "group" | "sub";
-  }
-
-  const summaryRowsMeta: SummaryRowMeta[] = [];
-
-  if (isDualShift) {
-    const dayName = bill.dayAccount?.staffName ? `${bill.dayAccount.staffName} — ` : "";
-    const nightName = bill.nightAccount?.staffName ? `${bill.nightAccount.staffName} — ` : "";
-    summaryRowsMeta.push(
-      {
-        cells: [
-          "1. Payable to Day Staff",
-          `${dayName}Gross ${rs(calc.dayStaffGrossPay)} - Adv ${rs(calc.dayAdvClient + calc.dayAdvBureau)}`,
-          `+ ${rs(calc.payableToDayStaff)}`,
-        ],
-        kind: "normal",
-      },
-      {
-        cells: [
-          "2. Payable to Night Staff",
-          `${nightName}Gross ${rs(calc.nightStaffGrossPay)} - Adv ${rs(calc.nightAdvClient + calc.nightAdvBureau)}`,
-          `+ ${rs(calc.payableToNightStaff)}`,
-        ],
-        kind: "normal",
-      },
-      {
-        cells: ["3. Advances Paid by Client", clientAdvDetail, `- ${rs(calc.advancesPaidByClient)}`],
-        kind: "deduct",
-      },
-      {
-        cells: ["4. Payable to Bureau", "Commission + Bureau Advances", `+ ${rs(calc.totalPayableToBureau)}`],
-        kind: "group",
-      },
-      {
-        cells: ["    • Commission", commDetail, `+ ${rs(calc.bureauCommission)}`],
-        kind: "sub",
-      },
-      {
-        cells: ["    • Advances Paid by Bureau", bureauAdvDetail, `+ ${rs(calc.bureauAdvances)}`],
-        kind: "sub",
-      },
-    );
+      staffRows.push([
+        `${shiftPrefix} — ${staffName}`,
+        `${workingDays} days × ${rs(staffRate)}`,
+        rs(grossPay),
+        `- ${rs(advClient)}`,
+        `- ${rs(advBureau)}`,
+        rs(netPay),
+      ]);
+      totalWorkingDays = workingDays;
+      totalStaffGrossPay = grossPay;
+      totalNetPayableToStaff = netPay;
+    }
   } else {
-    const singleName = isNightOnlySingle
-      ? bill.nightAccount?.staffName || "Night shift staff"
-      : bill.dayAccount?.staffName || bill.primaryStaffName || "Assigned staff";
-    const singleGross = isNightOnlySingle ? calc.nightStaffGrossPay : calc.dayStaffGrossPay;
-    const singleAdv = isNightOnlySingle
-      ? calc.nightAdvClient + calc.nightAdvBureau
-      : calc.dayAdvClient + calc.dayAdvBureau;
-    const singleNet = isNightOnlySingle ? calc.payableToNightStaff : calc.payableToDayStaff;
-
-    summaryRowsMeta.push(
-      {
-        cells: [
-          "1. Payable to Staff",
-          `${singleName} — Gross ${rs(singleGross)} - Adv ${rs(singleAdv)}`,
-          `+ ${rs(singleNet)}`,
-        ],
-        kind: "normal",
-      },
-      {
-        cells: ["2. Advances Paid by Client", clientAdvDetail, `- ${rs(calc.advancesPaidByClient)}`],
-        kind: "deduct",
-      },
-      {
-        cells: ["3. Payable to Bureau", "Commission + Bureau Advances", `+ ${rs(calc.totalPayableToBureau)}`],
-        kind: "group",
-      },
-      {
-        cells: ["    • Commission", commDetail, `+ ${rs(calc.bureauCommission)}`],
-        kind: "sub",
-      },
-      {
-        cells: ["    • Advances Paid by Bureau", bureauAdvDetail, `+ ${rs(calc.bureauAdvances)}`],
-        kind: "sub",
-      },
-    );
+    totalWorkingDays = calc.netWorkingDays;
+    totalStaffGrossPay = calc.totalStaffShare;
+    totalNetPayableToStaff = round2(calc.totalStaffShare - calc.advancesPaidByClient - calc.bureauAdvances);
+    staffRows.push([
+      bill.primaryStaffName || "Assigned Staff",
+      `${calc.netWorkingDays} days × ${rs(calc.staffDailyRate)}`,
+      rs(calc.totalStaffShare),
+      `- ${rs(calc.advancesPaidByClient)}`,
+      `- ${rs(calc.bureauAdvances)}`,
+      rs(totalNetPayableToStaff),
+    ]);
   }
+
+  totalStaffGrossPay = round2(totalStaffGrossPay);
+  totalNetPayableToStaff = round2(totalNetPayableToStaff);
 
   autoTable(doc, {
-    startY: y + 3,
+    startY: staffStartY,
     margin: { left: margin, right: margin },
-    theme: "plain",
+    theme: "grid",
+    tableLineColor: border,
+    tableLineWidth: 0.45,
     styles: {
       font: "helvetica",
-      fontSize: 9.4,
-      cellPadding: { top: 3.1, right: 2.5, bottom: 3.1, left: 2.5 },
+      fontSize: 8.6,
+      cellPadding: { top: 2.3, right: 2, bottom: 2.3, left: 2 },
       textColor: bodyInk,
       lineColor: rule,
-      lineWidth: { bottom: 0.25 },
+      lineWidth: 0.25,
       valign: "middle",
     },
     headStyles: {
       fillColor: surface,
       textColor: slate,
       fontStyle: "bold",
-      fontSize: 8.5,
-      cellPadding: { top: 2.8, right: 2.5, bottom: 2.8, left: 2.5 },
-      lineWidth: { top: 0.35, bottom: 0.35 },
+      fontSize: 8,
+      cellPadding: { top: 2.2, right: 2, bottom: 2.2, left: 2 },
       lineColor: rule,
+      lineWidth: 0.25,
     },
     columnStyles: {
-      0: { cellWidth: 62, fontStyle: "bold", textColor: ink },
-      1: { cellWidth: 82, textColor: slate, fontSize: 8.4 },
-      2: { cellWidth: 38, halign: "right", fontStyle: "bold", textColor: ink },
+      0: { cellWidth: 34, fontStyle: "bold", textColor: ink },
+      1: { cellWidth: 44, textColor: slate, fontSize: 8.2 },
+      2: { cellWidth: 26, halign: "right" },
+      3: { cellWidth: 26, halign: "right" },
+      4: { cellWidth: 26, halign: "right" },
+      5: { cellWidth: 26, halign: "right", fontStyle: "bold", textColor: ink },
     },
     head: [[
-      "Particular",
-      "Details",
-      { content: "Amount (INR)", styles: { halign: "right" } },
+      "Shift / Staff",
+      "Working Days Calc.",
+      { content: "Gross Pay", styles: { halign: "right" } },
+      { content: "Client Adv (-)", styles: { halign: "right" } },
+      { content: "Bureau Adv (-)", styles: { halign: "right" } },
+      { content: "Net Pay", styles: { halign: "right" } },
     ]],
-    body: summaryRowsMeta.map((row) => row.cells),
+    body: staffRows,
+    foot: [[
+      "Net Payable to Staff",
+      `${totalWorkingDays} working days`,
+      rs(totalStaffGrossPay),
+      `- ${rs(calc.advancesPaidByClient)}`,
+      `- ${rs(calc.bureauAdvances)}`,
+      rs(totalNetPayableToStaff),
+    ]],
+    footStyles: {
+      fillColor: template.tintBg,
+      textColor: ink,
+      fontStyle: "bold",
+      fontSize: 8.6,
+      cellPadding: { top: 2.4, right: 2, bottom: 2.4, left: 2 },
+      lineColor: rule,
+      lineWidth: 0.25,
+    },
     didParseCell(hookData) {
-      if (hookData.section !== "body") return;
-      const meta = summaryRowsMeta[hookData.row.index];
-      if (!meta) return;
-      if (meta.kind === "group") {
-        hookData.cell.styles.fillColor = surface;
-        hookData.cell.styles.textColor = ink;
-        hookData.cell.styles.fontStyle = "bold";
-      } else if (meta.kind === "sub") {
-        hookData.cell.styles.fontSize = 8.6;
-        hookData.cell.styles.cellPadding = { top: 2.2, right: 2.5, bottom: 2.2, left: 2.5 };
-        hookData.cell.styles.textColor = slate;
-        if (hookData.column.index === 0) {
-          hookData.cell.styles.fontStyle = "normal";
-        }
-        if (hookData.column.index === 2) {
-          hookData.cell.styles.fontStyle = "normal";
-          hookData.cell.styles.textColor = bodyInk;
-        }
-      } else if (meta.kind === "deduct" && hookData.column.index === 2) {
+      if (hookData.section === "foot" && hookData.column.index >= 2) {
+        hookData.cell.styles.halign = "right";
+      }
+      if (hookData.section === "body" && (hookData.column.index === 3 || hookData.column.index === 4)) {
         hookData.cell.styles.textColor = [180, 83, 9];
       }
     },
   });
 
-  // Highlighted Net Payable Bar (Balance = final payable amount)
-  const totalBarY = getLastTableY(doc, 210) + 4;
+  // 5. PAYABLE TO BUREAU Section (Bureau Account Breakdown — no Client Advances here)
+  y = getLastTableY(doc, 148) + 5;
+  const bureauStartY = drawSectionBanner(doc, "PAYABLE TO BUREAU", margin, y, contentWidth, template);
 
+  const bureauRows: [string, string, string][] = [];
+  if (isStructured && isDualShift) {
+    bureauRows.push(
+      [
+        "Day Commission",
+        `${calc.dayDuties} working days × ${rs(bill.dayAccount?.commissionDailyRate ?? 0)}`,
+        `+ ${rs(calc.dayCommissionTotal)}`,
+      ],
+      [
+        "Night Commission",
+        `${calc.nightDuties} working days × ${rs(bill.nightAccount?.commissionDailyRate ?? 0)}`,
+        `+ ${rs(calc.nightCommissionTotal)}`,
+      ],
+      [
+        "Bureau Advances",
+        calc.bureauAdvances > 0
+          ? `Day ${rs(calc.dayAdvBureau)} + Night ${rs(calc.nightAdvBureau)}`
+          : "None",
+        `+ ${rs(calc.bureauAdvances)}`,
+      ],
+    );
+  } else {
+    const activeShift = isStructured
+      ? (isNightOnlySingle ? bill.nightAccount : (bill.dayAccount ?? bill.nightAccount))
+      : undefined;
+    const singleWorkingDays = isStructured
+      ? (isNightOnlySingle ? calc.nightDuties : calc.dayDuties)
+      : calc.netWorkingDays + bill.replacementDays;
+    const singleCommRate = isStructured
+      ? (activeShift?.commissionDailyRate ?? 0)
+      : bill.bureauCommissionPerDay;
+
+    bureauRows.push(
+      [
+        "Bureau Commission",
+        `${singleWorkingDays} working days × ${rs(singleCommRate)}`,
+        `+ ${rs(calc.bureauCommission)}`,
+      ],
+      [
+        "Bureau Advances",
+        calc.bureauAdvances > 0 ? "Advance paid by bureau" : "None",
+        `+ ${rs(calc.bureauAdvances)}`,
+      ],
+    );
+  }
+
+  autoTable(doc, {
+    startY: bureauStartY,
+    margin: { left: margin, right: margin },
+    theme: "grid",
+    tableLineColor: border,
+    tableLineWidth: 0.45,
+    styles: {
+      font: "helvetica",
+      fontSize: 8.8,
+      cellPadding: { top: 2.3, right: 2.2, bottom: 2.3, left: 2.2 },
+      textColor: bodyInk,
+      lineColor: rule,
+      lineWidth: 0.25,
+      valign: "middle",
+    },
+    headStyles: {
+      fillColor: surface,
+      textColor: slate,
+      fontStyle: "bold",
+      fontSize: 8.1,
+      cellPadding: { top: 2.2, right: 2.2, bottom: 2.2, left: 2.2 },
+      lineColor: rule,
+      lineWidth: 0.25,
+    },
+    columnStyles: {
+      0: { cellWidth: 56, fontStyle: "bold", textColor: ink },
+      1: { cellWidth: 86, textColor: slate, fontSize: 8.3 },
+      2: { cellWidth: 40, halign: "right", fontStyle: "bold", textColor: ink },
+    },
+    head: [[
+      "Particular",
+      "Working Days / Details",
+      { content: "Amount (INR)", styles: { halign: "right" } },
+    ]],
+    body: bureauRows,
+    foot: [[
+      "Net Payable to Bureau",
+      "Total Commission + Bureau Advances",
+      rs(calc.totalPayableToBureau),
+    ]],
+    footStyles: {
+      fillColor: template.tintBg,
+      textColor: ink,
+      fontStyle: "bold",
+      fontSize: 8.8,
+      cellPadding: { top: 2.4, right: 2.2, bottom: 2.4, left: 2.2 },
+      lineColor: rule,
+      lineWidth: 0.25,
+    },
+    didParseCell(hookData) {
+      if (hookData.section === "foot" && hookData.column.index === 2) {
+        hookData.cell.styles.halign = "right";
+      }
+    },
+  });
+
+  // Highlighted Net Payable Bar (Balance = final payable amount)
+  const totalBarY = getLastTableY(doc, 196) + 4;
   doc.setFillColor(...template.tintBg);
-  doc.setDrawColor(...accent);
+  doc.setDrawColor(...border);
   doc.setLineWidth(0.6);
-  doc.roundedRect(margin, totalBarY, contentWidth, 14, 2, 2, "FD");
+  doc.roundedRect(margin, totalBarY, contentWidth, 13.5, 2, 2, "FD");
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(12);
+  doc.setFontSize(11.8);
   doc.setTextColor(...ink);
-  doc.text("Net Payable", margin + 5, totalBarY + 8.9);
+  doc.text("Net Payable", margin + 5, totalBarY + 6.8);
 
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7.8);
+  doc.setTextColor(...slate);
+  doc.text(
+    `Staff ${rs(totalNetPayableToStaff)} + Bureau ${rs(calc.totalPayableToBureau)}`,
+    margin + 5,
+    totalBarY + 11,
+  );
+
+  doc.setFont("helvetica", "bold");
   doc.setFontSize(14.5);
   doc.setTextColor(...accent);
-  doc.text(rs(calc.balance), pageWidth - margin - 5, totalBarY + 9.2, { align: "right" });
+  doc.text(rs(calc.balance), pageWidth - margin - 5, totalBarY + 8.8, { align: "right" });
 
   if (bill.notes.length > 0) {
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(8.5);
+    doc.setFontSize(8.2);
     doc.setTextColor(...slate);
-    doc.text(`Remarks: ${bill.notes.join(" | ")}`, margin, totalBarY + 18);
+    doc.text(`Remarks: ${bill.notes.join(" | ")}`, margin, totalBarY + 17.5);
   }
 
-  // 5. Payment Footer & Signatory anchored to bottom of A4 page (unified layout for Cash & Online)
+  // 6. Payment Details Card (bordered with centered header) & Signatory
   const hasQr = Boolean(paymentFooter.qrCodeDataUrl);
-  const paymentBoxHeight = hasQr ? 44 : 38;
-  const sigBlockHeight = 13;
+  const paymentHeaderH = SECTION_BANNER_HEIGHT;
+  const paymentBodyH = hasQr ? 35 : 30;
+  const paymentBoxHeight = paymentHeaderH + paymentBodyH;
+  const sigBlockHeight = 11;
   const footerStartY = Math.max(
-    totalBarY + (bill.notes.length > 0 ? 22 : 17),
-    pageHeight - 12 - paymentBoxHeight - sigBlockHeight - 3,
+    totalBarY + (bill.notes.length > 0 ? 20.5 : 16.5),
+    pageHeight - 10 - paymentBoxHeight - sigBlockHeight - 2,
   );
 
+  drawSectionBanner(doc, "PAYMENT DETAILS", margin, footerStartY, contentWidth, template, paymentHeaderH);
+
   doc.setFillColor(...surface);
-  doc.setDrawColor(...rule);
-  doc.setLineWidth(0.35);
-  doc.roundedRect(margin, footerStartY, contentWidth, paymentBoxHeight, 2, 2, "FD");
+  doc.setDrawColor(...border);
+  doc.setLineWidth(0.45);
+  doc.rect(margin, footerStartY + paymentHeaderH, contentWidth, paymentBodyH, "FD");
 
-  doc.setFillColor(...accent);
-  doc.rect(margin, footerStartY, 1.8, paymentBoxHeight, "F");
-
-  const textMaxWidth = hasQr ? contentWidth - 44 : contentWidth - 12;
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
-  doc.setTextColor(...ink);
-  doc.text("Payment Details", margin + 6, footerStartY + 7);
+  const payBodyY = footerStartY + paymentHeaderH;
+  const textMaxWidth = hasQr ? contentWidth - 42 : contentWidth - 10;
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(9.2);
+  doc.setFontSize(9);
   doc.setTextColor(...bodyInk);
-  doc.text(`UPI (GPay / PhonePe / Paytm): ${paymentFooter.upi}`, margin + 6, footerStartY + 13.5);
-  doc.text(`Account Holder: ${paymentFooter.accountHolder}`, margin + 6, footerStartY + 19);
-  doc.text(`Account Number: ${paymentFooter.accountNumber}`, margin + 6, footerStartY + 24.5);
+  doc.text(`UPI (GPay / PhonePe / Paytm): ${paymentFooter.upi}`, margin + 5, payBodyY + 7);
+  doc.text(`Account Holder: ${paymentFooter.accountHolder}`, margin + 5, payBodyY + 12.5);
+  doc.text(`Account Number: ${paymentFooter.accountNumber}`, margin + 5, payBodyY + 18);
 
   if (hasQr) {
-    doc.text(`Bank: ${paymentFooter.bankAndBranch}`, margin + 76, footerStartY + 13.5);
-    doc.text(`IFSC: ${paymentFooter.ifsc}`, margin + 76, footerStartY + 19);
-    doc.text(`MICR: ${paymentFooter.micrCode}`, margin + 76, footerStartY + 24.5);
+    doc.text(`Bank: ${paymentFooter.bankAndBranch}`, margin + 74, payBodyY + 7);
+    doc.text(`IFSC: ${paymentFooter.ifsc}`, margin + 74, payBodyY + 12.5);
+    doc.text(`MICR: ${paymentFooter.micrCode}`, margin + 74, payBodyY + 18);
 
-    const qrSize = 28;
+    const qrSize = 24;
     const qrX = pageWidth - margin - qrSize - 5;
-    const qrY = footerStartY + 4;
+    const qrY = payBodyY + 3.2;
     const qrData = paymentFooter.qrCodeDataUrl!;
     const imgFormat = qrData.startsWith("data:image/jpeg") || qrData.startsWith("data:image/jpg")
       ? "JPEG"
@@ -708,34 +808,34 @@ export function buildCustomerBillPdf(
         ? "WEBP"
         : "PNG";
     doc.setFillColor(255, 255, 255);
-    doc.roundedRect(qrX - 1.5, qrY - 1.5, qrSize + 3, qrSize + 3, 1.5, 1.5, "F");
+    doc.roundedRect(qrX - 1.2, qrY - 1.2, qrSize + 2.4, qrSize + 2.4, 1.2, 1.2, "F");
     doc.addImage(qrData, imgFormat, qrX, qrY, qrSize, qrSize);
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(8);
+    doc.setFontSize(7.6);
     doc.setTextColor(...slate);
-    doc.text("Scan to Pay", qrX + qrSize / 2, qrY + qrSize + 5, { align: "center" });
+    doc.text("Scan to Pay", qrX + qrSize / 2, qrY + qrSize + 4.3, { align: "center" });
   } else {
-    doc.text(`Bank & Branch: ${paymentFooter.bankAndBranch}`, margin + 90, footerStartY + 13.5);
-    doc.text(`IFSC: ${paymentFooter.ifsc}  |  MICR: ${paymentFooter.micrCode}`, margin + 90, footerStartY + 19);
+    doc.text(`Bank & Branch: ${paymentFooter.bankAndBranch}`, margin + 88, payBodyY + 7);
+    doc.text(`IFSC: ${paymentFooter.ifsc}  |  MICR: ${paymentFooter.micrCode}`, margin + 88, payBodyY + 12.5);
   }
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(8.8);
+  doc.setFontSize(8.4);
   doc.setTextColor(...accent);
   const noteLines = doc.splitTextToSize(`Note: ${paymentFooter.note}`, textMaxWidth);
-  doc.text(noteLines, margin + 6, footerStartY + 32);
+  doc.text(noteLines, margin + 5, payBodyY + 25);
 
-  const sigY = footerStartY + paymentBoxHeight + 7;
+  const sigY = footerStartY + paymentBoxHeight + 5.5;
   doc.setDrawColor(...rule);
   doc.setLineWidth(0.35);
   doc.line(margin, sigY, pageWidth - margin, sigY);
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8.8);
+  doc.setFontSize(8.6);
   doc.setTextColor(...slate);
-  doc.text("Thank you for trusting Preeti Nursing Bureau with your care.", margin, sigY + 5);
+  doc.text("Thank you for trusting Preeti Nursing Bureau with your care.", margin, sigY + 4.8);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(...ink);
-  doc.text("Authorized Signatory — Preeti Nursing Bureau", pageWidth - margin, sigY + 5, { align: "right" });
+  doc.text("Authorized Signatory — Preeti Nursing Bureau", pageWidth - margin, sigY + 4.8, { align: "right" });
 
   return doc;
 }
