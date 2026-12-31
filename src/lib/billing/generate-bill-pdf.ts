@@ -23,38 +23,38 @@ interface BillTemplateStyle {
   borderColor: RgbColor;
 }
 
-// Light, print-friendly green shades with distinct CMYK mixes (cyan-leaning,
-// balanced leaf green, yellow-leaning olive) so all 3 bills differentiate clearly in print.
+// Pure true-green shades (no teal/olive) stepped clearly in lightness
+// so all 3 bill formats stay cohesive and distinguishable in print.
 const BILL_TEMPLATES: Record<BillDutyType, BillTemplateStyle> = {
   "12hr": {
     title: "MONTHLY BILL — 12 HRS × 1",
     dutyLabel: "12 hrs × 1",
     fileSlug: "12hr-x1",
-    accent: [20, 148, 128], // Mint/Teal Green (Cyan-heavy CMYK)
-    headerBg: [204, 242, 234],
-    headerText: [15, 92, 80],
-    tintBg: [232, 250, 246],
-    borderColor: [64, 176, 158],
+    accent: [76, 175, 80], // Light Fresh Green
+    headerBg: [232, 245, 233],
+    headerText: [27, 94, 32],
+    tintBg: [241, 248, 242],
+    borderColor: [129, 199, 132],
   },
   "12hr_day_night": {
     title: "MONTHLY BILL — 12 HRS × 2",
     dutyLabel: "12 hrs × 2 (Day + Night)",
     fileSlug: "12hr-x2",
-    accent: [34, 148, 78], // Leaf/Emerald Green (Balanced C/Y CMYK)
-    headerBg: [206, 240, 214],
-    headerText: [22, 92, 48],
-    tintBg: [234, 248, 237],
-    borderColor: [74, 176, 110],
+    accent: [46, 145, 64], // Classic Medium Green
+    headerBg: [200, 235, 204],
+    headerText: [20, 82, 32],
+    tintBg: [224, 244, 226],
+    borderColor: [67, 160, 71],
   },
   "24hr": {
     title: "MONTHLY BILL — 24 HRS",
     dutyLabel: "24 hrs (Full Day)",
     fileSlug: "24hr",
-    accent: [106, 146, 36], // Warm Olive/Lime-Sage Green (Yellow-heavy CMYK)
-    headerBg: [232, 242, 198],
-    headerText: [64, 92, 18],
-    tintBg: [244, 249, 224],
-    borderColor: [142, 176, 72],
+    accent: [27, 118, 52], // Rich True Green
+    headerBg: [165, 218, 174],
+    headerText: [16, 68, 28],
+    tintBg: [204, 236, 210],
+    borderColor: [46, 125, 50],
   },
 };
 
