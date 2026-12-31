@@ -88,7 +88,7 @@ function rs(amount: number): string {
   return `Rs. ${formatIndianAmount(amount)}`;
 }
 
-const SECTION_BANNER_HEIGHT = 6.4;
+const SECTION_BANNER_HEIGHT = 7.4;
 
 function drawSectionBanner(
   doc: jsPDF,
@@ -105,9 +105,9 @@ function drawSectionBanner(
   doc.rect(x, y, width, height, "FD");
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(8.8);
+  doc.setFontSize(10.5);
   doc.setTextColor(...template.headerText);
-  doc.text(title, x + width / 2, y + height / 2 + 1.1, { align: "center" });
+  doc.text(title, x + width / 2, y + height / 2 + 1.3, { align: "center" });
 
   return y + height;
 }
@@ -136,8 +136,8 @@ export function buildCustomerBillPdf(
 
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
-  const margin = 14;
-  const contentWidth = pageWidth - margin * 2; // 182mm on A4
+  const margin = 11;
+  const contentWidth = pageWidth - margin * 2; // 188mm on A4
 
   const ink: RgbColor = [15, 23, 42];
   const bodyInk: RgbColor = [30, 41, 59];
@@ -154,55 +154,55 @@ export function buildCustomerBillPdf(
   // 1. Invoice Header
   doc.setTextColor(...ink);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(23);
+  doc.setFontSize(25);
   doc.text(bill.bureauName || "Preeti Nursing Bureau", margin, 18.5);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(10);
+  doc.setFontSize(11);
   doc.setTextColor(...slate);
-  doc.text("Home Nursing & Patient Care Services", margin, 24.5);
+  doc.text("Home Nursing & Patient Care Services", margin, 25);
 
   // Right-aligned invoice title & bill number
   const monthText = bill.billingMonth?.trim();
   const headerTitle = monthText ? `MONTHLY BILL - ${monthText.toUpperCase()}` : "MONTHLY BILL";
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(14);
+  doc.setFontSize(15.5);
   doc.setTextColor(...accent);
   doc.text(headerTitle, pageWidth - margin, 17, { align: "right" });
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(10);
+  doc.setFontSize(11.5);
   doc.setTextColor(...ink);
-  doc.text(`Bill No: #${bill.serialNo || "1"}`, pageWidth - margin, 24, { align: "right" });
+  doc.text(`Bill No: #${bill.serialNo || "1"}`, pageWidth - margin, 24.5, { align: "right" });
 
   doc.setDrawColor(...rule);
   doc.setLineWidth(0.4);
-  doc.line(margin, 32.5, pageWidth - margin, 32.5);
+  doc.line(margin, 30.5, pageWidth - margin, 30.5);
 
   // 2. Bordered Billed To | Staff Details Box with centered headers
-  const infoBoxY = 37;
+  const infoBoxY = 34.5;
   const halfWidth = contentWidth / 2;
-  const infoHeaderHeight = 6.2;
+  const infoHeaderHeight = 7.2;
   const colTextPad = 4;
   const colLeftW = halfWidth - colTextPad * 2;
   const colRightX = margin + halfWidth + colTextPad;
   const colRightW = halfWidth - colTextPad * 2;
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(9.2);
+  doc.setFontSize(10.5);
   const addressLines = doc.splitTextToSize(bill.clientAddress || "-", colLeftW);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(10.2);
+  doc.setFontSize(12);
   const staffLines = doc.splitTextToSize(bill.primaryStaffName || "-", colRightW);
 
-  const leftContentH = 5 + 4.8 + addressLines.length * 4.2 + 5.2;
+  const leftContentH = 6 + 5.2 + addressLines.length * 4.7 + 5.6;
   const rightContentH =
-    5 +
-    staffLines.length * 4.5 +
-    5.2 +
-    (!isStructured && bill.primaryStaffContact ? 4.4 : 0) +
+    6 +
+    staffLines.length * 5.2 +
+    5.6 +
+    (!isStructured && bill.primaryStaffContact ? 4.8 : 0) +
     3;
-  const infoBodyHeight = Math.max(20, leftContentH, rightContentH);
+  const infoBodyHeight = Math.max(22, leftContentH, rightContentH);
 
   // Draw banner headers (centered inside each half)
   drawSectionBanner(doc, "BILLED TO", margin, infoBoxY, halfWidth, template, infoHeaderHeight);
@@ -214,40 +214,40 @@ export function buildCustomerBillPdf(
   doc.rect(margin, infoBoxY + infoHeaderHeight, contentWidth, infoBodyHeight, "S");
   doc.line(margin + halfWidth, infoBoxY + infoHeaderHeight, margin + halfWidth, infoBoxY + infoHeaderHeight + infoBodyHeight);
 
-  const infoContentY = infoBoxY + infoHeaderHeight + 5.4;
+  const infoContentY = infoBoxY + infoHeaderHeight + 6;
 
   // Left: Client Details
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(11.2);
+  doc.setFontSize(13);
   doc.setTextColor(...ink);
   doc.text(bill.clientName, margin + colTextPad, infoContentY);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(9.2);
+  doc.setFontSize(10.5);
   doc.setTextColor(...bodyInk);
-  doc.text(addressLines, margin + colTextPad, infoContentY + 4.8);
-  const afterAddressY = infoContentY + 4.8 + addressLines.length * 4.2;
+  doc.text(addressLines, margin + colTextPad, infoContentY + 5.2);
+  const afterAddressY = infoContentY + 5.2 + addressLines.length * 4.7;
   doc.setTextColor(...ink);
   doc.text(`Phone: ${bill.clientContact || "-"}`, margin + colTextPad, afterAddressY + 0.8);
 
   // Right: Staff Details
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(10.2);
+  doc.setFontSize(12);
   doc.setTextColor(...ink);
   doc.text(staffLines, colRightX, infoContentY);
-  let staffY = infoContentY + staffLines.length * 4.5 + 0.6;
+  let staffY = infoContentY + staffLines.length * 5.2 + 0.6;
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(9.2);
+  doc.setFontSize(10.5);
   doc.setTextColor(...bodyInk);
   doc.text(`Duty Type: ${template.dutyLabel}`, colRightX, staffY);
-  staffY += 4.4;
+  staffY += 4.8;
   if (!isStructured && bill.primaryStaffContact) {
     doc.text(`Staff Contact: ${bill.primaryStaffContact}`, colRightX, staffY);
   }
 
   // 3. PARTICULARS Section (bordered with centered header, "Working Days")
-  let y = infoBoxY + infoHeaderHeight + infoBodyHeight + 5;
+  let y = infoBoxY + infoHeaderHeight + infoBodyHeight + 4;
   const particularsStartY = drawSectionBanner(doc, "PARTICULARS", margin, y, contentWidth, template);
 
   if (isStructured) {
@@ -307,8 +307,8 @@ export function buildCustomerBillPdf(
       tableLineWidth: 0.45,
       styles: {
         font: "helvetica",
-        fontSize: 8.8,
-        cellPadding: { top: 2.3, right: 2, bottom: 2.3, left: 2 },
+        fontSize: 10.2,
+        cellPadding: { top: 2.3, right: 1.8, bottom: 2.3, left: 1.8 },
         textColor: bodyInk,
         lineColor: rule,
         lineWidth: 0.25,
@@ -318,19 +318,19 @@ export function buildCustomerBillPdf(
         fillColor: surface,
         textColor: slate,
         fontStyle: "bold",
-        fontSize: 8.1,
-        cellPadding: { top: 2.2, right: 2, bottom: 2.2, left: 2 },
+        fontSize: 9.5,
+        cellPadding: { top: 2.3, right: 1.8, bottom: 2.3, left: 1.8 },
         lineColor: rule,
         lineWidth: 0.25,
       },
       columnStyles: {
-        0: { cellWidth: 32, fontStyle: "bold", textColor: ink },
-        1: { cellWidth: 28 },
-        2: { cellWidth: 22, halign: "right" },
-        3: { cellWidth: 24, halign: "right" },
-        4: { cellWidth: 24, halign: "right" },
-        5: { cellWidth: 24, halign: "right" },
-        6: { cellWidth: 28, halign: "right", fontStyle: "bold", textColor: ink },
+        0: { cellWidth: 30, fontStyle: "bold", textColor: ink },
+        1: { cellWidth: 26 },
+        2: { cellWidth: 24, halign: "right" },
+        3: { cellWidth: 26, halign: "right" },
+        4: { cellWidth: 26, halign: "right" },
+        5: { cellWidth: 26, halign: "right" },
+        6: { cellWidth: 30, halign: "right", fontStyle: "bold", textColor: ink },
       },
       head: [[
         "Shift",
@@ -355,8 +355,8 @@ export function buildCustomerBillPdf(
         fillColor: template.tintBg,
         textColor: ink,
         fontStyle: "bold",
-        fontSize: 8.8,
-        cellPadding: { top: 2.4, right: 2, bottom: 2.4, left: 2 },
+        fontSize: 10.5,
+        cellPadding: { top: 2.4, right: 1.8, bottom: 2.4, left: 1.8 },
         lineColor: rule,
         lineWidth: 0.25,
       },
@@ -428,8 +428,8 @@ export function buildCustomerBillPdf(
       tableLineWidth: 0.45,
       styles: {
         font: "helvetica",
-        fontSize: 8.8,
-        cellPadding: { top: 2.3, right: 2, bottom: 2.3, left: 2 },
+        fontSize: 10.2,
+        cellPadding: { top: 2.3, right: 1.8, bottom: 2.3, left: 1.8 },
         textColor: bodyInk,
         lineColor: rule,
         lineWidth: 0.25,
@@ -439,17 +439,17 @@ export function buildCustomerBillPdf(
         fillColor: surface,
         textColor: slate,
         fontStyle: "bold",
-        fontSize: 8.1,
-        cellPadding: { top: 2.2, right: 2, bottom: 2.2, left: 2 },
+        fontSize: 9.5,
+        cellPadding: { top: 2.3, right: 1.8, bottom: 2.3, left: 1.8 },
         lineColor: rule,
         lineWidth: 0.25,
       },
       columnStyles: {
         0: { cellWidth: 40, fontStyle: "bold", textColor: ink },
         1: { cellWidth: 34 },
-        2: { cellWidth: 26 },
-        3: { cellWidth: 26 },
-        4: { cellWidth: 26, halign: "right" },
+        2: { cellWidth: 28 },
+        3: { cellWidth: 28 },
+        4: { cellWidth: 28, halign: "right" },
         5: { cellWidth: 30, halign: "right", textColor: slate },
       },
       head: [[
@@ -466,8 +466,8 @@ export function buildCustomerBillPdf(
         fillColor: template.tintBg,
         textColor: ink,
         fontStyle: "bold",
-        fontSize: 8.8,
-        cellPadding: { top: 2.4, right: 2, bottom: 2.4, left: 2 },
+        fontSize: 10.5,
+        cellPadding: { top: 2.4, right: 1.8, bottom: 2.4, left: 1.8 },
         lineColor: rule,
         lineWidth: 0.25,
       },
@@ -480,7 +480,7 @@ export function buildCustomerBillPdf(
   }
 
   // 4. PAYABLE TO STAFF Section (all 3 bill formats; Client Advances included ONLY here)
-  y = getLastTableY(doc, 108) + 5;
+  y = getLastTableY(doc, 108) + 4;
   const staffStartY = drawSectionBanner(doc, "PAYABLE TO STAFF", margin, y, contentWidth, template);
 
   const staffRows: string[][] = [];
@@ -566,8 +566,8 @@ export function buildCustomerBillPdf(
     tableLineWidth: 0.45,
     styles: {
       font: "helvetica",
-      fontSize: 8.6,
-      cellPadding: { top: 2.3, right: 2, bottom: 2.3, left: 2 },
+      fontSize: 10.2,
+      cellPadding: { top: 2.3, right: 1.8, bottom: 2.3, left: 1.8 },
       textColor: bodyInk,
       lineColor: rule,
       lineWidth: 0.25,
@@ -577,18 +577,18 @@ export function buildCustomerBillPdf(
       fillColor: surface,
       textColor: slate,
       fontStyle: "bold",
-      fontSize: 8,
-      cellPadding: { top: 2.2, right: 2, bottom: 2.2, left: 2 },
+      fontSize: 9.5,
+      cellPadding: { top: 2.3, right: 1.8, bottom: 2.3, left: 1.8 },
       lineColor: rule,
       lineWidth: 0.25,
     },
     columnStyles: {
       0: { cellWidth: 34, fontStyle: "bold", textColor: ink },
-      1: { cellWidth: 44, textColor: slate, fontSize: 8.2 },
-      2: { cellWidth: 26, halign: "right" },
-      3: { cellWidth: 26, halign: "right" },
-      4: { cellWidth: 26, halign: "right" },
-      5: { cellWidth: 26, halign: "right", fontStyle: "bold", textColor: ink },
+      1: { cellWidth: 44, textColor: slate, fontSize: 9.5 },
+      2: { cellWidth: 27, halign: "right" },
+      3: { cellWidth: 28, halign: "right" },
+      4: { cellWidth: 28, halign: "right" },
+      5: { cellWidth: 27, halign: "right", fontStyle: "bold", textColor: ink },
     },
     head: [[
       "Shift / Staff",
@@ -611,8 +611,8 @@ export function buildCustomerBillPdf(
       fillColor: template.tintBg,
       textColor: ink,
       fontStyle: "bold",
-      fontSize: 8.6,
-      cellPadding: { top: 2.4, right: 2, bottom: 2.4, left: 2 },
+      fontSize: 10.5,
+      cellPadding: { top: 2.4, right: 1.8, bottom: 2.4, left: 1.8 },
       lineColor: rule,
       lineWidth: 0.25,
     },
@@ -627,7 +627,7 @@ export function buildCustomerBillPdf(
   });
 
   // 5. PAYABLE TO BUREAU Section (Bureau Account Breakdown — no Client Advances here)
-  y = getLastTableY(doc, 148) + 5;
+  y = getLastTableY(doc, 148) + 4;
   const bureauStartY = drawSectionBanner(doc, "PAYABLE TO BUREAU", margin, y, contentWidth, template);
 
   const bureauRows: [string, string, string][] = [];
@@ -684,8 +684,8 @@ export function buildCustomerBillPdf(
     tableLineWidth: 0.45,
     styles: {
       font: "helvetica",
-      fontSize: 8.8,
-      cellPadding: { top: 2.3, right: 2.2, bottom: 2.3, left: 2.2 },
+      fontSize: 10.2,
+      cellPadding: { top: 2.3, right: 1.8, bottom: 2.3, left: 1.8 },
       textColor: bodyInk,
       lineColor: rule,
       lineWidth: 0.25,
@@ -695,15 +695,15 @@ export function buildCustomerBillPdf(
       fillColor: surface,
       textColor: slate,
       fontStyle: "bold",
-      fontSize: 8.1,
-      cellPadding: { top: 2.2, right: 2.2, bottom: 2.2, left: 2.2 },
+      fontSize: 9.5,
+      cellPadding: { top: 2.3, right: 1.8, bottom: 2.3, left: 1.8 },
       lineColor: rule,
       lineWidth: 0.25,
     },
     columnStyles: {
-      0: { cellWidth: 56, fontStyle: "bold", textColor: ink },
-      1: { cellWidth: 86, textColor: slate, fontSize: 8.3 },
-      2: { cellWidth: 40, halign: "right", fontStyle: "bold", textColor: ink },
+      0: { cellWidth: 58, fontStyle: "bold", textColor: ink },
+      1: { cellWidth: 88, textColor: slate, fontSize: 9.5 },
+      2: { cellWidth: 42, halign: "right", fontStyle: "bold", textColor: ink },
     },
     head: [[
       "Particular",
@@ -720,8 +720,8 @@ export function buildCustomerBillPdf(
       fillColor: template.tintBg,
       textColor: ink,
       fontStyle: "bold",
-      fontSize: 8.8,
-      cellPadding: { top: 2.4, right: 2.2, bottom: 2.4, left: 2.2 },
+      fontSize: 10.5,
+      cellPadding: { top: 2.4, right: 1.8, bottom: 2.4, left: 1.8 },
       lineColor: rule,
       lineWidth: 0.25,
     },
@@ -733,47 +733,47 @@ export function buildCustomerBillPdf(
   });
 
   // Highlighted Net Payable Bar (Balance = final payable amount)
-  const totalBarY = getLastTableY(doc, 196) + 4;
+  const totalBarY = getLastTableY(doc, 196) + 3.5;
   doc.setFillColor(...template.tintBg);
   doc.setDrawColor(...border);
   doc.setLineWidth(0.6);
-  doc.roundedRect(margin, totalBarY, contentWidth, 13.5, 2, 2, "FD");
+  doc.roundedRect(margin, totalBarY, contentWidth, 15, 2, 2, "FD");
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(11.8);
+  doc.setFontSize(13.5);
   doc.setTextColor(...ink);
-  doc.text("Net Payable", margin + 5, totalBarY + 6.8);
+  doc.text("Net Payable", margin + 5, totalBarY + 7.2);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(7.8);
+  doc.setFontSize(9.5);
   doc.setTextColor(...slate);
   doc.text(
     `Staff ${rs(totalNetPayableToStaff)} + Bureau ${rs(calc.totalPayableToBureau)}`,
     margin + 5,
-    totalBarY + 11,
+    totalBarY + 12.2,
   );
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(14.5);
+  doc.setFontSize(16);
   doc.setTextColor(...accent);
-  doc.text(rs(calc.balance), pageWidth - margin - 5, totalBarY + 8.8, { align: "right" });
+  doc.text(rs(calc.balance), pageWidth - margin - 5, totalBarY + 9.6, { align: "right" });
 
   if (bill.notes.length > 0) {
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(8.2);
+    doc.setFontSize(9.5);
     doc.setTextColor(...slate);
-    doc.text(`Remarks: ${bill.notes.join(" | ")}`, margin, totalBarY + 17.5);
+    doc.text(`Remarks: ${bill.notes.join(" | ")}`, margin, totalBarY + 19.5);
   }
 
   // 6. Payment Details Card (bordered with centered header) & Signatory
   const hasQr = Boolean(paymentFooter.qrCodeDataUrl);
   const paymentHeaderH = SECTION_BANNER_HEIGHT;
-  const paymentBodyH = hasQr ? 35 : 30;
+  const paymentBodyH = hasQr ? 38 : 33;
   const paymentBoxHeight = paymentHeaderH + paymentBodyH;
   const sigBlockHeight = 11;
   const footerStartY = Math.max(
-    totalBarY + (bill.notes.length > 0 ? 20.5 : 16.5),
-    pageHeight - 10 - paymentBoxHeight - sigBlockHeight - 2,
+    totalBarY + (bill.notes.length > 0 ? 22 : 17.5),
+    pageHeight - 9 - paymentBoxHeight - sigBlockHeight - 2,
   );
 
   drawSectionBanner(doc, "PAYMENT DETAILS", margin, footerStartY, contentWidth, template, paymentHeaderH);
@@ -784,22 +784,22 @@ export function buildCustomerBillPdf(
   doc.rect(margin, footerStartY + paymentHeaderH, contentWidth, paymentBodyH, "FD");
 
   const payBodyY = footerStartY + paymentHeaderH;
-  const textMaxWidth = hasQr ? contentWidth - 42 : contentWidth - 10;
+  const textMaxWidth = hasQr ? contentWidth - 40 : contentWidth - 10;
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
+  doc.setFontSize(10);
   doc.setTextColor(...bodyInk);
-  doc.text(`UPI (GPay / PhonePe / Paytm): ${paymentFooter.upi}`, margin + 5, payBodyY + 7);
-  doc.text(`Account Holder: ${paymentFooter.accountHolder}`, margin + 5, payBodyY + 12.5);
-  doc.text(`Account Number: ${paymentFooter.accountNumber}`, margin + 5, payBodyY + 18);
+  doc.text(`UPI (GPay / PhonePe / Paytm): ${paymentFooter.upi}`, margin + 4.5, payBodyY + 7.5);
+  doc.text(`Account Holder: ${paymentFooter.accountHolder}`, margin + 4.5, payBodyY + 13.5);
+  doc.text(`Account Number: ${paymentFooter.accountNumber}`, margin + 4.5, payBodyY + 19.5);
 
   if (hasQr) {
-    doc.text(`Bank: ${paymentFooter.bankAndBranch}`, margin + 74, payBodyY + 7);
-    doc.text(`IFSC: ${paymentFooter.ifsc}`, margin + 74, payBodyY + 12.5);
-    doc.text(`MICR: ${paymentFooter.micrCode}`, margin + 74, payBodyY + 18);
+    doc.text(`Bank: ${paymentFooter.bankAndBranch}`, margin + 80, payBodyY + 7.5);
+    doc.text(`IFSC: ${paymentFooter.ifsc}`, margin + 80, payBodyY + 13.5);
+    doc.text(`MICR: ${paymentFooter.micrCode}`, margin + 80, payBodyY + 19.5);
 
-    const qrSize = 24;
-    const qrX = pageWidth - margin - qrSize - 5;
+    const qrSize = 25;
+    const qrX = pageWidth - margin - qrSize - 4;
     const qrY = payBodyY + 3.2;
     const qrData = paymentFooter.qrCodeDataUrl!;
     const imgFormat = qrData.startsWith("data:image/jpeg") || qrData.startsWith("data:image/jpg")
@@ -811,26 +811,26 @@ export function buildCustomerBillPdf(
     doc.roundedRect(qrX - 1.2, qrY - 1.2, qrSize + 2.4, qrSize + 2.4, 1.2, 1.2, "F");
     doc.addImage(qrData, imgFormat, qrX, qrY, qrSize, qrSize);
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(7.6);
+    doc.setFontSize(8.8);
     doc.setTextColor(...slate);
-    doc.text("Scan to Pay", qrX + qrSize / 2, qrY + qrSize + 4.3, { align: "center" });
+    doc.text("Scan to Pay", qrX + qrSize / 2, qrY + qrSize + 4.6, { align: "center" });
   } else {
-    doc.text(`Bank & Branch: ${paymentFooter.bankAndBranch}`, margin + 88, payBodyY + 7);
-    doc.text(`IFSC: ${paymentFooter.ifsc}  |  MICR: ${paymentFooter.micrCode}`, margin + 88, payBodyY + 12.5);
+    doc.text(`Bank & Branch: ${paymentFooter.bankAndBranch}`, margin + 88, payBodyY + 7.5);
+    doc.text(`IFSC: ${paymentFooter.ifsc}  |  MICR: ${paymentFooter.micrCode}`, margin + 88, payBodyY + 13.5);
   }
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(8.4);
+  doc.setFontSize(9.2);
   doc.setTextColor(...accent);
   const noteLines = doc.splitTextToSize(`Note: ${paymentFooter.note}`, textMaxWidth);
-  doc.text(noteLines, margin + 5, payBodyY + 25);
+  doc.text(noteLines, margin + 4.5, payBodyY + 26.8);
 
-  const sigY = footerStartY + paymentBoxHeight + 5.5;
+  const sigY = footerStartY + paymentBoxHeight + 5;
   doc.setDrawColor(...rule);
   doc.setLineWidth(0.35);
   doc.line(margin, sigY, pageWidth - margin, sigY);
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8.6);
+  doc.setFontSize(9.5);
   doc.setTextColor(...slate);
   doc.text("Thank you for trusting Preeti Nursing Bureau with your care.", margin, sigY + 4.8);
   doc.setFont("helvetica", "bold");
